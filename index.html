@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#1a73e8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>つぶやき</title>
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 16px; background: #fff; color: #222;
+      max-width: 600px; margin-inline: auto;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; font-size: 13px; color: #666;
+    }
+    .badge {
+      padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: 600;
+    }
+    .online { background: #e6f4ea; color: #137333; }
+    .offline { background: #fce8e6; color: #c5221f; }
+    .icon-btn {
+      background: none; border: 1px solid #ddd; border-radius: 8px;
+      padding: 4px 10px; font-size: 12px; color: #555; cursor: pointer;
+    }
+    textarea {
+      width: 100%; height: 150px; padding: 12px; font-size: 16px;
+      border: 1px solid #ccc; border-radius: 8px; resize: vertical;
+      font-family: inherit; outline: none;
+    }
+    textarea:focus { border-color: #1a73e8; }
+    .moods {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0;
+    }
+    .mood-btn {
+      padding: 8px 16px; border: 1px solid #ccc; border-radius: 20px;
+      background: #fff; font-size: 14px; color: #333; cursor: pointer;
+    }
+    .mood-btn.active {
+      background: #1a73e8; color: #fff; border-color: #1a73e8;
+    }
+    .file-row { margin: 12px 0 18px; font-size: 14px; }
+    .submit-btn {
+      width: 100%; padding: 14px; font-size: 16px; font-weight: bold;
+      background: #1a73e8; color: #fff; border: none; border-radius: 8px;
+      cursor: pointer;
+    }
+    .submit-btn:disabled { background: #9bbcf0; cursor: not-allowed; }
+    .status {
+      text-align: center; margin-top: 14px; font-size: 14px; font-weight: 600; min-height: 20px;
+    }
+    .status.ok { color: #137333; }
+    .status.warn { color: #b06000; }
+    .status.err { color: #c5221f; }
+    .queue-box {
+      margin-top: 16px; padding: 10px 12px; background: #fef7e0;
+      border-radius: 8px; font-size: 13px; color: #7a4f01;
+      display: none; justify-content: space-between; align-items: center;
+    }
+    .queue-box button {
+      background: #b06000; color: #fff; border: none; border-radius: 6px;
+      padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+    .token-box {
+      display: none; margin-bottom: 14px; padding: 12px;
+      background: #f1f3f4; border-radius: 8px;
+    }
+    .token-box input {
+      width: 100%; padding: 8px; font-size: 15px; margin: 6px 0 8px;
+      border: 1px solid #ccc; border-radius: 6px;
+    }
+    .token-box button {
+      background: #1a73e8; color: #fff; border: none; border-radius: 6px;
+      padding: 6px 14px; font-size: 13px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span id="netBadge" class="badge online">オンライン</span>
+    <button class="icon-btn" id="toggleTokenBtn">合言葉設定</button>
+  </div>
+
+  <div id="tokenBox" class="token-box">
+    <div style="font-size:13px;font-weight:600;">合言葉（初回のみ入力・この端末に保存されます）</div>
+    <input type="password" id="tokenInput" placeholder="合言葉を入力">
+    <button id="saveTokenBtn">保存する</button>
+  </div>
+
+  <textarea id="text" placeholder="いまなにしてる？"></textarea>
+
+  <div class="moods" id="moods">
+    <button type="button" class="mood-btn" data-mood="うれしい">うれしい</button>
+    <button type="button" class="mood-btn" data-mood="穏やか">穏やか</button>
+    <button type="button" class="mood-btn" data-mood="疲れた">疲れた</button>
+    <button type="button" class="mood-btn" data-mood="ワクワク">ワクワク</button>
+    <button type="button" class="mood-btn" data-mood="ストレス">ストレス</button>
+  </div>
+
+  <div class="file-row">
+    <input type="file" id="files" accept="image/*" multiple>
+  </div>
+
+  <button id="submitBtn" class="submit-btn">投稿する</button>
+  <div id="status" class="status"></div>
+
+  <div id="queueBox" class="queue-box">
+    <span id="queueText">未送信の投稿があります</span>
+    <button id="retryBtn">今すぐ送信</button>
+  </div>
+
+  <script>
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbwBrV51viLuNYg1EEWLbIF6undhxi-x8qA08XLbCqAfoBGm9iQT_WwkoxcosxpAB-Lt/exec';
+    const TOKEN_KEY = 'tsubuyaki_secret_token';
+
+    let selectedMood = '';
+    let isSyncing = false;
+
+    const textEl = document.getElementById('text');
+    const filesEl = document.getElementById('files');
+    const submitBtn = document.getElementById('submitBtn');
+    const statusEl = document.getElementById('status');
+    const netBadge = document.getElementById('netBadge');
+    const queueBox = document.getElementById('queueBox');
+    const queueText = document.getElementById('queueText');
+    const tokenBox = document.getElementById('tokenBox');
+    const tokenInput = document.getElementById('tokenInput');
+
+    // Service Worker 登録（オフライン起動用）
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 合言葉の初期確認
+    function checkTokenUI() {
+      const saved = localStorage.getItem(TOKEN_KEY);
+      if (!saved) {
+        tokenBox.style.display = 'block';
+      } else {
+        tokenInput.value = saved;
+      }
+    }
+    checkTokenUI();
+
+    document.getElementById('toggleTokenBtn').addEventListener('click', () => {
+      tokenBox.style.display = tokenBox.style.display === 'block' ? 'none' : 'block';
+    });
+
+    document.getElementById('saveTokenBtn').addEventListener('click', () => {
+      const val = tokenInput.value.trim();
+      if (!val) return;
+      localStorage.setItem(TOKEN_KEY, val);
+      tokenBox.style.display = 'none';
+      setStatus('合言葉を保存しました', 'ok');
+      syncQueue();
+    });
+
+    // 気分ボタン
+    document.querySelectorAll('.mood-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.classList.contains('active')) {
+          btn.classList.remove('active');
+          selectedMood = '';
+        } else {
+          document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectedMood = btn.dataset.mood;
+        }
+      });
+    });
+
+    // ネットワーク表示更新
+    function updateNetStatus() {
+      if (navigator.onLine) {
+        netBadge.textContent = 'オンライン';
+        netBadge.className = 'badge online';
+        syncQueue();
+      } else {
+        netBadge.textContent = 'オフライン（一時保存モード）';
+        netBadge.className = 'badge offline';
+      }
+    }
+    window.addEventListener('online', updateNetStatus);
+    window.addEventListener('offline', updateNetStatus);
+
+    function setStatus(msg, type = 'ok') {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+    }
+
+    // IndexedDB（オフライン一時保存用）
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('tsubuyaki_db', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function addToQueue(item) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readwrite');
+        tx.objectStore('queue').add(item);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getAllQueue() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readonly');
+        const req = tx.objectStore('queue').getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function removeFromQueue(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readwrite');
+        tx.objectStore('queue').delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function updateQueueUI() {
+      const items = await getAllQueue();
+      if (items.length > 0) {
+        queueBox.style.display = 'flex';
+        queueText.textContent = `未送信の投稿：${items.length}件（電波が戻ると自動送信）`;
+      } else {
+        queueBox.style.display = 'none';
+      }
+    }
+
+    // 画像読み込み＆軽量化（長辺1600pxまで縮小して保存・送信を高速化）
+    function readAndCompressFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          if (!file.type.startsWith('image/')) {
+            resolve({ name: file.name, mimeType: file.type, data: reader.result.split(',')[1] });
+            return;
+          }
+          const img = new Image();
+          img.onerror = () => resolve({ name: file.name, mimeType: file.type, data: reader.result.split(',')[1] });
+          img.onload = () => {
+            const max = 1600;
+            let { width, height } = img;
+            if (width > max || height > max) {
+              if (width > height) { height = Math.round((height * max) / width); width = max; }
+              else { width = Math.round((width * max) / height); height = max; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width; canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            resolve({ name: file.name.replace(/\.[^.]+$/, '.jpg'), mimeType: 'image/jpeg', data: dataUrl.split(',')[1] });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 送信処理
+    async function handleSubmit() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        tokenBox.style.display = 'block';
+        setStatus('先に合言葉を入力して保存してください', 'err');
+        return;
+      }
+
+      const text = textEl.value.trim();
+      const fileList = Array.from(filesEl.files);
+      if (!text && !selectedMood && fileList.length === 0) {
+        setStatus('内容か写真を入れてね', 'warn');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      setStatus('保存中...', 'warn');
+
+      try {
+        const files = await Promise.all(fileList.map(readAndCompressFile));
+        const payload = {
+          timestamp: new Date().toISOString(),
+          text,
+          mood: selectedMood,
+          files
+        };
+
+        await addToQueue(payload);
+
+        // フォームを即クリア
+        textEl.value = '';
+        filesEl.value = '';
+        selectedMood = '';
+        document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('active'));
+        await updateQueueUI();
+
+        if (navigator.onLine) {
+          setStatus('送信中...', 'warn');
+          await syncQueue(true);
+        } else {
+          setStatus('オフライン保存しました！電波が戻ったら自動送信します', 'ok');
+        }
+      } catch (err) {
+        setStatus('保存に失敗しました: ' + err.message, 'err');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    async function syncQueue(fromSubmit = false) {
+      if (isSyncing || !navigator.onLine) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+
+      const items = await getAllQueue();
+      if (items.length === 0) return;
+
+      isSyncing = true;
+      let sentCount = 0;
+
+      try {
+        for (const item of items) {
+          const res = await fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ ...item, token })
+          });
+          const result = await res.json();
+          if (result.status === 'ok') {
+            await removeFromQueue(item.id);
+            sentCount++;
+          } else if (result.message === 'Unauthorized') {
+            setStatus('合言葉が間違っています。設定を確認してください', 'err');
+            tokenBox.style.display = 'block';
+            break;
+          } else {
+            throw new Error(result.message || '送信エラー');
+          }
+        }
+        await updateQueueUI();
+        if (sentCount > 0) {
+          setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
+        }
+      } catch (err) {
+        setStatus('通信エラー（端末に一時保存済み・あとで自動再送します）', 'warn');
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    submitBtn.addEventListener('click', handleSubmit);
+    document.getElementById('retryBtn').addEventListener('click', () => syncQueue(false));
+    textEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSubmit();
+      }
+    });
+
+    updateNetStatus();
+    updateQueueUI();
+  </script>
+</body>
+</html>
