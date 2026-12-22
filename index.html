@@ -14,7 +14,7 @@
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0; padding: 16px; background: #fff; color: #222;
+      margin: 0; padding: 14px 16px 32px; background: #fff; color: #222;
       max-width: 600px; margin-inline: auto;
     }
     .topbar {
@@ -22,7 +22,7 @@
       margin-bottom: 10px; font-size: 13px; color: #666;
     }
     .badge {
-      padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: 600;
+      padding: 3px 9px; border-radius: 12px; font-size: 12px; font-weight: 600;
     }
     .online { background: #e6f4ea; color: #137333; }
     .offline { background: #fce8e6; color: #c5221f; }
@@ -31,29 +31,81 @@
       padding: 4px 10px; font-size: 12px; color: #555; cursor: pointer;
     }
     textarea {
-      width: 100%; height: 150px; padding: 12px; font-size: 16px;
+      width: 100%; height: 128px; padding: 12px; font-size: 16px;
       border: 1px solid #ccc; border-radius: 8px; resize: vertical;
       font-family: inherit; outline: none;
     }
     textarea:focus { border-color: #1a73e8; }
-    .moods {
-      display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0;
+
+    /* 習慣トラッカー */
+    .habit-section { margin: 12px 0 8px; }
+    .habit-group { margin-bottom: 8px; }
+    .habit-group-label {
+      font-size: 11px; font-weight: 700; color: #666; margin-bottom: 4px;
+      letter-spacing: 0.03em;
     }
-    .mood-btn {
-      padding: 8px 16px; border: 1px solid #ccc; border-radius: 20px;
-      background: #fff; font-size: 14px; color: #333; cursor: pointer;
+    .habit-chips {
+      display: flex; flex-wrap: wrap; gap: 6px;
     }
-    .mood-btn.active {
+    .habit-btn {
+      padding: 6px 12px; border: 1px solid #ccc; border-radius: 18px;
+      background: #fff; font-size: 13px; color: #333; cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .habit-btn.active[data-cat="筋トレ・運動系"] {
       background: #1a73e8; color: #fff; border-color: #1a73e8;
     }
-    .file-row { margin: 12px 0 10px; font-size: 14px; }
-    .hint { font-size: 12px; color: #666; margin-top: 4px; }
+    .habit-btn.active[data-cat="食事系"] {
+      background: #b06000; color: #fff; border-color: #b06000;
+    }
+    .habit-btn.active[data-cat="良い習慣"] {
+      background: #137333; color: #fff; border-color: #137333;
+    }
+    .habit-btn.active[data-cat="悪習慣"] {
+      background: #c5221f; color: #fff; border-color: #c5221f;
+    }
+    .habit-btn.active {
+      background: #444; color: #fff; border-color: #444;
+    }
+
+    /* 選択中の数値入力エリア */
+    .selected-box {
+      display: none; flex-direction: column; gap: 6px;
+      margin: 10px 0; padding: 10px 12px;
+      background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 8px;
+    }
+    .selected-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 14px;
+    }
+    .selected-name { font-weight: 600; color: #222; flex: 1; }
+    .num-ctrl {
+      display: flex; align-items: center; gap: 4px;
+    }
+    .step-btn {
+      width: 28px; height: 28px; border: 1px solid #ccc; border-radius: 6px;
+      background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: #333;
+    }
+    .num-input {
+      width: 70px; padding: 4px 6px; font-size: 14px; text-align: right;
+      border: 1px solid #ccc; border-radius: 6px; background: #fff;
+    }
+    .unit-label { font-size: 13px; color: #555; min-width: 26px; }
+    .row-del {
+      background: none; border: none; color: #888; font-size: 16px;
+      cursor: pointer; padding: 0 4px;
+    }
+
+    .file-row { margin: 10px 0 8px; font-size: 14px; }
+    .hint { font-size: 11px; color: #777; margin-top: 3px; }
     .preview-list {
-      display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px;
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px;
     }
     .preview-item {
-      position: relative; width: 76px; height: 76px; border-radius: 8px;
-      overflow: hidden; border: 1px solid #ddd;
+      position: relative; width: 72px; height: 72px; border-radius: 8px;
+      overflow: hidden; border: 1px solid #ddd; background: #f8f9fa;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: #555; text-align: center; padding: 4px;
     }
     .preview-item img {
       width: 100%; height: 100%; object-fit: cover; display: block;
@@ -65,20 +117,20 @@
       cursor: pointer; padding: 0;
     }
     .submit-btn {
-      width: 100%; padding: 14px; font-size: 16px; font-weight: bold;
+      width: 100%; padding: 13px; font-size: 16px; font-weight: bold;
       background: #1a73e8; color: #fff; border: none; border-radius: 8px;
       cursor: pointer;
     }
     .submit-btn:disabled { background: #9bbcf0; cursor: not-allowed; }
     .status {
-      text-align: center; margin-top: 14px; font-size: 14px; font-weight: 600; min-height: 20px;
+      text-align: center; margin-top: 12px; font-size: 14px; font-weight: 600; min-height: 20px;
     }
     .status.info { color: #1a73e8; }
     .status.ok { color: #137333; }
     .status.warn { color: #b06000; }
     .status.err { color: #c5221f; }
     .queue-box {
-      margin-top: 16px; padding: 10px 12px; background: #fef7e0;
+      margin-top: 12px; padding: 10px 12px; background: #fef7e0;
       border-radius: 8px; font-size: 13px; color: #7a4f01;
       display: none; justify-content: space-between; align-items: center;
     }
@@ -98,6 +150,54 @@
       background: #1a73e8; color: #fff; border: none; border-radius: 6px;
       padding: 6px 14px; font-size: 13px; cursor: pointer;
     }
+
+    /* 集計・連続記録カード */
+    .stats-card {
+      margin-top: 22px; padding: 14px; border: 1px solid #e0e0e0;
+      border-radius: 10px; background: #fafafa;
+    }
+    .stats-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .streak-banner {
+      display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    }
+    .streak-main {
+      font-size: 18px; font-weight: 800; color: #1b5e20;
+    }
+    .streak-sub { font-size: 12px; color: #666; }
+    .streak-note { font-size: 11px; color: #b06000; }
+    .stats-table {
+      width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px;
+    }
+    .stats-table th {
+      text-align: left; font-size: 11px; color: #666; font-weight: 700;
+      padding: 4px 6px; border-bottom: 1px solid #ddd;
+    }
+    .stats-table th.num, .stats-table td.num { text-align: right; }
+    .stats-table td {
+      padding: 5px 6px; border-bottom: 1px solid #eee;
+    }
+    .stats-table tr.cat-row td {
+      font-size: 11px; font-weight: 700; color: #555;
+      background: #f0f2f5; padding: 4px 6px; border-bottom: 1px solid #e0e0e0;
+    }
+    .stats-table tr.is-zero td { color: #aaa; }
+    .past-years {
+      margin-top: 12px; font-size: 13px;
+    }
+    .past-years details {
+      border-top: 1px solid #e0e0e0; padding-top: 8px; margin-top: 6px;
+    }
+    .past-years summary {
+      cursor: pointer; font-weight: 700; color: #444; font-size: 13px;
+    }
+    .past-list {
+      display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px;
+      font-size: 12px; color: #333;
+    }
+    .stats-empty { font-size: 12px; color: #777; }
   </style>
 </head>
 <body>
@@ -112,15 +212,10 @@
     <button id="saveTokenBtn">保存する</button>
   </div>
 
-  <textarea id="text" placeholder="いまなにしてる？（Ctrl+Vで画像貼り付け・Ctrl+Enterで投稿）"></textarea>
+  <textarea id="text" placeholder="いまなにしてる？（Ctrl+Vで画像・Ctrl+Enterで投稿）"></textarea>
 
-  <div class="moods" id="moods">
-    <button type="button" class="mood-btn" data-mood="うれしい">うれしい</button>
-    <button type="button" class="mood-btn" data-mood="穏やか">穏やか</button>
-    <button type="button" class="mood-btn" data-mood="疲れた">疲れた</button>
-    <button type="button" class="mood-btn" data-mood="ワクワク">ワクワク</button>
-    <button type="button" class="mood-btn" data-mood="ストレス">ストレス</button>
-  </div>
+  <div id="habitSection" class="habit-section"></div>
+  <div id="selectedBox" class="selected-box"></div>
 
   <div class="file-row">
     <input type="file" id="files" accept="image/*" multiple>
@@ -136,15 +231,55 @@
     <button id="retryBtn">今すぐ送信</button>
   </div>
 
+  <div id="statsCard" class="stats-card">
+    <div class="stats-header">
+      <div class="streak-banner">
+        <span id="streakMain" class="streak-main">記録を読み込み中...</span>
+        <span id="streakSub" class="streak-sub"></span>
+        <span id="streakNote" class="streak-note"></span>
+      </div>
+      <button type="button" class="icon-btn" id="refreshStatsBtn">更新</button>
+    </div>
+    <div id="statsBody"><div class="stats-empty">オンライン時に自動集計します</div></div>
+  </div>
+
   <script>
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbwBrV51viLuNYg1EEWLbIF6undhxi-x8qA08XLbCqAfoBGm9iQT_WwkoxcosxpAB-Lt/exec';
     const TOKEN_KEY = 'tsubuyaki_secret_token';
+    const HABITS_CACHE_KEY = 'tsubuyaki_habits_cache_v1';
+    const STATS_CACHE_KEY = 'tsubuyaki_stats_cache_v1';
 
-    let selectedMood = '';
-    let pendingFiles = [];
+    // オフライン／初回表示用の初期マスタ（オンライン時はシートの「習慣マスタ」を自動反映）
+    const DEFAULT_HABITS = [
+      { category: '筋トレ・運動系', name: '懸垂', unit: '回', mode: 'num', defaultValue: 5, step: 1 },
+      { category: '筋トレ・運動系', name: 'プランク', unit: '秒', mode: 'num', defaultValue: 60, step: 10 },
+      { category: '筋トレ・運動系', name: 'スクワット', unit: '回', mode: 'num', defaultValue: 20, step: 5 },
+      { category: '筋トレ・運動系', name: 'ランニング', unit: 'km', mode: 'num', defaultValue: 5, step: 0.5 },
+      { category: '筋トレ・運動系', name: 'ちゃり', unit: 'km', mode: 'num', defaultValue: 10, step: 1 },
+      { category: '食事系', name: '夕食抜き', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
+      { category: '食事系', name: 'スイーツ', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
+      { category: '良い習慣', name: '早起き', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
+      { category: '良い習慣', name: '掃除・片付け', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
+      { category: '良い習慣', name: '勉強', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
+      { category: '悪習慣', name: 'ビール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
+      { category: '悪習慣', name: '日本酒', unit: 'ml', mode: 'num', defaultValue: 180, step: 30 },
+      { category: '悪習慣', name: 'ワイン', unit: 'ml', mode: 'num', defaultValue: 125, step: 25 },
+      { category: '悪習慣', name: 'ハイボール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
+      { category: '悪習慣', name: '焼酎水割り', unit: 'ml', mode: 'num', defaultValue: 250, step: 50 },
+    ];
+
+    let habitMaster = loadJSON(HABITS_CACHE_KEY) || DEFAULT_HABITS;
+    let selectedHabits = {}; // { [name]: number | string }
+    let preparedFiles = []; // { name, mimeType, data, previewUrl }
+    let preparingCount = 0;
     let isSyncing = false;
+    let pendingResync = false;
+    let isFetchingStats = false;
+    let dbPromise = null;
 
     const textEl = document.getElementById('text');
+    const habitSection = document.getElementById('habitSection');
+    const selectedBox = document.getElementById('selectedBox');
     const filesEl = document.getElementById('files');
     const previewList = document.getElementById('previewList');
     const submitBtn = document.getElementById('submitBtn');
@@ -154,11 +289,55 @@
     const queueText = document.getElementById('queueText');
     const tokenBox = document.getElementById('tokenBox');
     const tokenInput = document.getElementById('tokenInput');
+    const streakMain = document.getElementById('streakMain');
+    const streakSub = document.getElementById('streakSub');
+    const streakNote = document.getElementById('streakNote');
+    const statsBody = document.getElementById('statsBody');
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
+    function loadJSON(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    function roundNum(n) {
+      return Math.round(n * 100) / 100;
+    }
+
+    function formatError(err) {
+      if (!err) return '不明なエラー';
+      if (typeof err === 'string') return err;
+      if (err.message) return err.message;
+      if (err.target && err.target.error && err.target.error.message) return err.target.error.message;
+      if (err.name) return err.name;
+      return String(err);
+    }
+
+    function setStatus(msg, type = 'ok') {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    // 合言葉設定
     function checkTokenUI() {
       const saved = localStorage.getItem(TOKEN_KEY);
       if (!saved) {
@@ -180,290 +359,107 @@
       tokenBox.style.display = 'none';
       setStatus('合言葉を保存しました', 'ok');
       syncQueue();
+      fetchStats();
     });
 
-    // 気分ボタン
-    document.querySelectorAll('.mood-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.classList.contains('active')) {
-          btn.classList.remove('active');
-          selectedMood = '';
-        } else {
-          document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          selectedMood = btn.dataset.mood;
+    // 習慣ボタン描画
+    function renderHabitButtons() {
+      const groups = [];
+      const groupMap = {};
+      for (const h of habitMaster) {
+        if (!groupMap[h.category]) {
+          groupMap[h.category] = [];
+          groups.push(h.category);
         }
-      });
-    });
+        groupMap[h.category].push(h);
+      }
 
-    // 画像プレビュー描画
-    function renderPreviews() {
-      previewList.innerHTML = '';
-      pendingFiles.forEach((file, idx) => {
-        const wrap = document.createElement('div');
-        wrap.className = 'preview-item';
-        const img = document.createElement('img');
-        const url = URL.createObjectURL(file);
-        img.src = url;
-        img.onload = () => URL.revokeObjectURL(url);
+      habitSection.innerHTML = '';
+      for (const cat of groups) {
+        const g = document.createElement('div');
+        g.className = 'habit-group';
+        const label = document.createElement('div');
+        label.className = 'habit-group-label';
+        label.textContent = cat;
+        g.appendChild(label);
+
+        const chips = document.createElement('div');
+        chips.className = 'habit-chips';
+        for (const h of groupMap[cat]) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'habit-btn' + (selectedHabits[h.name] !== undefined ? ' active' : '');
+          btn.dataset.cat = h.category;
+          btn.textContent = h.mode === 'num' ? `${h.name}（${h.unit}）` : h.name;
+          btn.onclick = () => toggleHabit(h);
+          chips.appendChild(btn);
+        }
+        g.appendChild(chips);
+        habitSection.appendChild(g);
+      }
+      renderSelectedBox();
+    }
+
+    function toggleHabit(h) {
+      if (selectedHabits[h.name] !== undefined) {
+        delete selectedHabits[h.name];
+      } else {
+        selectedHabits[h.name] = h.mode === 'num' ? h.defaultValue : 1;
+      }
+      renderHabitButtons();
+    }
+
+    // 選択された数値系習慣の入力行（単位は自動で決まる）
+    function renderSelectedBox() {
+      const numSelected = habitMaster.filter(
+        (h) => h.mode === 'num' && selectedHabits[h.name] !== undefined
+      );
+      if (numSelected.length === 0) {
+        selectedBox.style.display = 'none';
+        selectedBox.innerHTML = '';
+        return;
+      }
+      selectedBox.style.display = 'flex';
+      selectedBox.innerHTML = '';
+
+      for (const h of numSelected) {
+        const row = document.createElement('div');
+        row.className = 'selected-row';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'selected-name';
+        nameEl.textContent = h.name;
+
+        const ctrl = document.createElement('div');
+        ctrl.className = 'num-ctrl';
+
+        const minus = document.createElement('button');
+        minus.type = 'button';
+        minus.className = 'step-btn';
+        minus.textContent = '−';
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.inputMode = 'decimal';
+        input.step = 'any';
+        input.min = '0';
+        input.className = 'num-input';
+        input.value = selectedHabits[h.name];
+
+        const plus = document.createElement('button');
+        plus.type = 'button';
+        plus.className = 'step-btn';
+        plus.textContent = '+';
+
+        const unit = document.createElement('span');
+        unit.className = 'unit-label';
+        unit.textContent = h.unit;
+
         const del = document.createElement('button');
         del.type = 'button';
-        del.className = 'preview-remove';
+        del.className = 'row-del';
         del.textContent = '×';
-        del.onclick = () => {
-          pendingFiles.splice(idx, 1);
-          renderPreviews();
-        };
-        wrap.appendChild(img);
-        wrap.appendChild(del);
-        previewList.appendChild(wrap);
-      });
-    }
 
-    // ファイル選択からの追加
-    filesEl.addEventListener('change', () => {
-      const added = Array.from(filesEl.files || []);
-      if (added.length > 0) {
-        pendingFiles.push(...added);
-        renderPreviews();
-        filesEl.value = '';
-      }
-    });
-
-    // Ctrl+V（Cmd+V）での画像貼り付け対応
-    document.addEventListener('paste', (e) => {
-      const items = e.clipboardData && e.clipboardData.items;
-      if (!items) return;
-      let addedImage = false;
-      for (const item of items) {
-        if (item.type && item.type.startsWith('image/')) {
-          const blob = item.getAsFile();
-          if (blob) {
-            const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-            const namedFile = new File([blob], `paste_${Date.now()}_${Math.floor(Math.random()*1000)}.${ext}`, { type: blob.type });
-            pendingFiles.push(namedFile);
-            addedImage = true;
-          }
-        }
-      }
-      if (addedImage) {
-        e.preventDefault();
-        renderPreviews();
-        setStatus(`画像を貼り付けました（計${pendingFiles.length}枚）`, 'info');
-      }
-    });
-
-    function updateNetStatus() {
-      if (navigator.onLine) {
-        netBadge.textContent = 'オンライン';
-        netBadge.className = 'badge online';
-        syncQueue();
-      } else {
-        netBadge.textContent = 'オフライン（一時保存モード）';
-        netBadge.className = 'badge offline';
-        updateQueueUI();
-      }
-    }
-    window.addEventListener('online', updateNetStatus);
-    window.addEventListener('offline', updateNetStatus);
-
-    function setStatus(msg, type = 'ok') {
-      statusEl.textContent = msg;
-      statusEl.className = 'status ' + type;
-    }
-
-    // IndexedDB（オフライン一時保存用）
-    function openDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open('tsubuyaki_db', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    async function addToQueue(item) {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction('queue', 'readwrite');
-        tx.objectStore('queue').add(item);
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-
-    async function getAllQueue() {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction('queue', 'readonly');
-        const req = tx.objectStore('queue').getAll();
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    async function removeFromQueue(id) {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction('queue', 'readwrite');
-        tx.objectStore('queue').delete(id);
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-
-    async function updateQueueUI() {
-      if (isSyncing) {
-        queueBox.style.display = 'none';
-        return;
-      }
-      const items = await getAllQueue();
-      if (items.length > 0) {
-        queueBox.style.display = 'flex';
-        queueText.textContent = `未送信の投稿：${items.length}件（電波が戻ると自動送信）`;
-      } else {
-        queueBox.style.display = 'none';
-      }
-    }
-
-    function readAndCompressFile(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = reject;
-        reader.onload = () => {
-          if (!file.type.startsWith('image/')) {
-            resolve({ name: file.name, mimeType: file.type, data: reader.result.split(',')[1] });
-            return;
-          }
-          const img = new Image();
-          img.onerror = () => resolve({ name: file.name, mimeType: file.type, data: reader.result.split(',')[1] });
-          img.onload = () => {
-            const max = 1600;
-            let { width, height } = img;
-            if (width > max || height > max) {
-              if (width > height) { height = Math.round((height * max) / width); width = max; }
-              else { width = Math.round((width * max) / height); height = max; }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width; canvas.height = height;
-            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-            resolve({ name: file.name.replace(/\.[^.]+$/, '.jpg'), mimeType: 'image/jpeg', data: dataUrl.split(',')[1] });
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    async function handleSubmit() {
-      if (submitBtn.disabled) return;
-      const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) {
-        tokenBox.style.display = 'block';
-        setStatus('先に合言葉を入力して保存してください', 'err');
-        return;
-      }
-
-      const text = textEl.value.trim();
-      if (!text && !selectedMood && pendingFiles.length === 0) {
-        setStatus('内容か写真を入れてね', 'warn');
-        return;
-      }
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = navigator.onLine ? '送信中...' : '保存中...';
-      setStatus(navigator.onLine ? '送信中...' : '一時保存中...', 'info');
-
-      try {
-        const files = await Promise.all(pendingFiles.map(readAndCompressFile));
-        const payload = {
-          timestamp: new Date().toISOString(),
-          text,
-          mood: selectedMood,
-          files
-        };
-
-        await addToQueue(payload);
-
-        textEl.value = '';
-        pendingFiles = [];
-        renderPreviews();
-        selectedMood = '';
-        document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('active'));
-
-        if (navigator.onLine) {
-          await syncQueue(true);
-        } else {
-          await updateQueueUI();
-          setStatus('オフライン保存しました！電波が戻ったら自動送信します', 'ok');
-        }
-      } catch (err) {
-        setStatus('保存に失敗しました: ' + err.message, 'err');
-        await updateQueueUI();
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = '投稿する';
-      }
-    }
-
-    async function syncQueue(fromSubmit = false) {
-      if (isSyncing || !navigator.onLine) return;
-      const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) return;
-
-      const items = await getAllQueue();
-      if (items.length === 0) return;
-
-      isSyncing = true;
-      queueBox.style.display = 'none';
-      if (!fromSubmit) {
-        setStatus(`未送信の${items.length}件を送信中...`, 'info');
-      }
-
-      let sentCount = 0;
-
-      try {
-        for (const item of items) {
-          const res = await fetch(GAS_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ ...item, token })
-          });
-          const result = await res.json();
-          if (result.status === 'ok') {
-            await removeFromQueue(item.id);
-            sentCount++;
-          } else if (result.message === 'Unauthorized') {
-            setStatus('合言葉が間違っています。設定を確認してください', 'err');
-            tokenBox.style.display = 'block';
-            break;
-          } else {
-            throw new Error(result.message || '送信エラー');
-          }
-        }
-        if (sentCount > 0) {
-          setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
-        }
-      } catch (err) {
-        setStatus('通信エラー（端末に一時保存済み・あとで自動再送します）', 'warn');
-      } finally {
-        isSyncing = false;
-        await updateQueueUI();
-      }
-    }
-
-    submitBtn.addEventListener('click', handleSubmit);
-    document.getElementById('retryBtn').addEventListener('click', () => syncQueue(false));
-    textEl.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        handleSubmit();
-      }
-    });
-
-    updateNetStatus();
-    updateQueueUI();
-  </script>
-</body>
-</html>
+        minus.onclick = () => {
+          const cur = parseFloat(input.value) || 0;
+          const next = Math.max
