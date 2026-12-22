@@ -44,7 +44,24 @@
     .mood-btn.active {
       background: #1a73e8; color: #fff; border-color: #1a73e8;
     }
-    .file-row { margin: 12px 0 18px; font-size: 14px; }
+    .file-row { margin: 12px 0 10px; font-size: 14px; }
+    .hint { font-size: 12px; color: #666; margin-top: 4px; }
+    .preview-list {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px;
+    }
+    .preview-item {
+      position: relative; width: 76px; height: 76px; border-radius: 8px;
+      overflow: hidden; border: 1px solid #ddd;
+    }
+    .preview-item img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .preview-remove {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      border-radius: 50%; border: none; background: rgba(0,0,0,0.65);
+      color: #fff; font-size: 12px; line-height: 20px; text-align: center;
+      cursor: pointer; padding: 0;
+    }
     .submit-btn {
       width: 100%; padding: 14px; font-size: 16px; font-weight: bold;
       background: #1a73e8; color: #fff; border: none; border-radius: 8px;
@@ -54,6 +71,7 @@
     .status {
       text-align: center; margin-top: 14px; font-size: 14px; font-weight: 600; min-height: 20px;
     }
+    .status.info { color: #1a73e8; }
     .status.ok { color: #137333; }
     .status.warn { color: #b06000; }
     .status.err { color: #c5221f; }
@@ -92,7 +110,7 @@
     <button id="saveTokenBtn">保存する</button>
   </div>
 
-  <textarea id="text" placeholder="いまなにしてる？"></textarea>
+  <textarea id="text" placeholder="いまなにしてる？（Ctrl+Vで画像貼り付け・Ctrl+Enterで投稿）"></textarea>
 
   <div class="moods" id="moods">
     <button type="button" class="mood-btn" data-mood="うれしい">うれしい</button>
@@ -104,7 +122,9 @@
 
   <div class="file-row">
     <input type="file" id="files" accept="image/*" multiple>
+    <div class="hint">※PCではスクショをそのまま Ctrl+V で貼り付けられます</div>
   </div>
+  <div id="previewList" class="preview-list"></div>
 
   <button id="submitBtn" class="submit-btn">投稿する</button>
   <div id="status" class="status"></div>
@@ -119,10 +139,12 @@
     const TOKEN_KEY = 'tsubuyaki_secret_token';
 
     let selectedMood = '';
+    let pendingFiles = [];
     let isSyncing = false;
 
     const textEl = document.getElementById('text');
     const filesEl = document.getElementById('files');
+    const previewList = document.getElementById('previewList');
     const submitBtn = document.getElementById('submitBtn');
     const statusEl = document.getElementById('status');
     const netBadge = document.getElementById('netBadge');
@@ -131,12 +153,10 @@
     const tokenBox = document.getElementById('tokenBox');
     const tokenInput = document.getElementById('tokenInput');
 
-    // Service Worker 登録（オフライン起動用）
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    // 合言葉の初期確認
     function checkTokenUI() {
       const saved = localStorage.getItem(TOKEN_KEY);
       if (!saved) {
@@ -174,7 +194,63 @@
       });
     });
 
-    // ネットワーク表示更新
+    // 画像プレビュー描画
+    function renderPreviews() {
+      previewList.innerHTML = '';
+      pendingFiles.forEach((file, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'preview-item';
+        const img = document.createElement('img');
+        const url = URL.createObjectURL(file);
+        img.src = url;
+        img.onload = () => URL.revokeObjectURL(url);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'preview-remove';
+        del.textContent = '×';
+        del.onclick = () => {
+          pendingFiles.splice(idx, 1);
+          renderPreviews();
+        };
+        wrap.appendChild(img);
+        wrap.appendChild(del);
+        previewList.appendChild(wrap);
+      });
+    }
+
+    // ファイル選択からの追加
+    filesEl.addEventListener('change', () => {
+      const added = Array.from(filesEl.files || []);
+      if (added.length > 0) {
+        pendingFiles.push(...added);
+        renderPreviews();
+        filesEl.value = '';
+      }
+    });
+
+    // Ctrl+V（Cmd+V）での画像貼り付け対応
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      let addedImage = false;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            const namedFile = new File([blob], `paste_${Date.now()}_${Math.floor(Math.random()*1000)}.${ext}`, { type: blob.type });
+            pendingFiles.push(namedFile);
+            addedImage = true;
+          }
+        }
+      }
+      if (addedImage) {
+        e.preventDefault();
+        renderPreviews();
+        setStatus(`画像を貼り付けました（計${pendingFiles.length}枚）`, 'info');
+      }
+    });
+
     function updateNetStatus() {
       if (navigator.onLine) {
         netBadge.textContent = 'オンライン';
@@ -183,6 +259,7 @@
       } else {
         netBadge.textContent = 'オフライン（一時保存モード）';
         netBadge.className = 'badge offline';
+        updateQueueUI();
       }
     }
     window.addEventListener('online', updateNetStatus);
@@ -234,6 +311,10 @@
     }
 
     async function updateQueueUI() {
+      if (isSyncing) {
+        queueBox.style.display = 'none';
+        return;
+      }
       const items = await getAllQueue();
       if (items.length > 0) {
         queueBox.style.display = 'flex';
@@ -243,7 +324,6 @@
       }
     }
 
-    // 画像読み込み＆軽量化（長辺1600pxまで縮小して保存・送信を高速化）
     function readAndCompressFile(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -274,8 +354,8 @@
       });
     }
 
-    // 送信処理
     async function handleSubmit() {
+      if (submitBtn.disabled) return;
       const token = localStorage.getItem(TOKEN_KEY);
       if (!token) {
         tokenBox.style.display = 'block';
@@ -284,17 +364,17 @@
       }
 
       const text = textEl.value.trim();
-      const fileList = Array.from(filesEl.files);
-      if (!text && !selectedMood && fileList.length === 0) {
+      if (!text && !selectedMood && pendingFiles.length === 0) {
         setStatus('内容か写真を入れてね', 'warn');
         return;
       }
 
       submitBtn.disabled = true;
-      setStatus('保存中...', 'warn');
+      submitBtn.textContent = navigator.onLine ? '送信中...' : '保存中...';
+      setStatus(navigator.onLine ? '送信中...' : '一時保存中...', 'info');
 
       try {
-        const files = await Promise.all(fileList.map(readAndCompressFile));
+        const files = await Promise.all(pendingFiles.map(readAndCompressFile));
         const payload = {
           timestamp: new Date().toISOString(),
           text,
@@ -304,23 +384,24 @@
 
         await addToQueue(payload);
 
-        // フォームを即クリア
         textEl.value = '';
-        filesEl.value = '';
+        pendingFiles = [];
+        renderPreviews();
         selectedMood = '';
         document.querySelectorAll('.mood-btn').forEach((b) => b.classList.remove('active'));
-        await updateQueueUI();
 
         if (navigator.onLine) {
-          setStatus('送信中...', 'warn');
           await syncQueue(true);
         } else {
+          await updateQueueUI();
           setStatus('オフライン保存しました！電波が戻ったら自動送信します', 'ok');
         }
       } catch (err) {
         setStatus('保存に失敗しました: ' + err.message, 'err');
+        await updateQueueUI();
       } finally {
         submitBtn.disabled = false;
+        submitBtn.textContent = '投稿する';
       }
     }
 
@@ -333,6 +414,11 @@
       if (items.length === 0) return;
 
       isSyncing = true;
+      queueBox.style.display = 'none';
+      if (!fromSubmit) {
+        setStatus(`未送信の${items.length}件を送信中...`, 'info');
+      }
+
       let sentCount = 0;
 
       try {
@@ -354,7 +440,6 @@
             throw new Error(result.message || '送信エラー');
           }
         }
-        await updateQueueUI();
         if (sentCount > 0) {
           setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
         }
@@ -362,6 +447,7 @@
         setStatus('通信エラー（端末に一時保存済み・あとで自動再送します）', 'warn');
       } finally {
         isSyncing = false;
+        await updateQueueUI();
       }
     }
 
