@@ -462,4 +462,538 @@
 
         minus.onclick = () => {
           const cur = parseFloat(input.value) || 0;
-          const next = Math.max
+          const next = Math.max(0, roundNum(cur - h.step));
+          input.value = next;
+          selectedHabits[h.name] = next;
+        };
+        plus.onclick = () => {
+          const cur = parseFloat(input.value) || 0;
+          const next = roundNum(cur + h.step);
+          input.value = next;
+          selectedHabits[h.name] = next;
+        };
+        input.oninput = () => {
+          selectedHabits[h.name] = input.value;
+        };
+        del.onclick = () => {
+          delete selectedHabits[h.name];
+          renderHabitButtons();
+        };
+
+        ctrl.append(minus, input, plus, unit, del);
+        row.append(nameEl, ctrl);
+        selectedBox.appendChild(row);
+      }
+    }
+
+    // 送信用の習慣文字列を作成（例: "懸垂:5回, ビール:350ml, 早起き"）
+    function buildHabitsText() {
+      const parts = [];
+      for (const h of habitMaster) {
+        if (selectedHabits[h.name] === undefined) continue;
+        if (h.mode === 'num') {
+          const v = parseFloat(selectedHabits[h.name]);
+          if (isNaN(v) || v <= 0) {
+            throw new Error(`「${h.name}」に0より大きい数字を入れてね`);
+          }
+          parts.push(`${h.name}:${roundNum(v)}${h.unit}`);
+        } else {
+          parts.push(h.name);
+        }
+      }
+      return parts.join(', ');
+    }
+
+    // 集計表示
+    function renderStats(stats) {
+      if (!stats || !stats.streak) return;
+      const st = stats.streak;
+      streakMain.textContent = `連続投稿 ${st.current}日目`;
+      streakSub.textContent = `最長 ${st.best}日 / 計${st.totalDays}日`;
+      streakNote.textContent = (!st.postedToday && st.current > 0) ? '（今日はまだ未投稿）' : '';
+
+      const knownUnits = stats.knownUnits || {};
+      const thisMonth = stats.thisMonth || {};
+      const thisYear = stats.thisYear || {};
+
+      let html = `<table class="stats-table"><thead><tr><th>項目</th><th class="num">今月 (${stats.currentMonth}月)</th><th class="num">今年 (${stats.currentYear}年)</th></tr></thead><tbody>`;
+
+      const masterNames = new Set(habitMaster.map((h) => h.name));
+      let currentCat = '';
+      for (const h of habitMaster) {
+        if (h.category !== currentCat) {
+          currentCat = h.category;
+          html += `<tr class="cat-row"><td colspan="3">${escapeHtml(currentCat)}</td></tr>`;
+        }
+        const mVal = thisMonth[h.name] || 0;
+        const yVal = thisYear[h.name] || 0;
+        const zeroClass = (mVal === 0 && yVal === 0) ? ' is-zero' : '';
+        html += `<tr class="${zeroClass}"><td>${escapeHtml(h.name)}</td><td class="num">${roundNum(mVal)}${escapeHtml(h.unit)}</td><td class="num">${roundNum(yVal)}${escapeHtml(h.unit)}</td></tr>`;
+      }
+
+      // マスタから外したが今年記録がある項目も表示
+      for (const name of Object.keys(thisYear)) {
+        if (masterNames.has(name)) continue;
+        const unit = knownUnits[name] || '';
+        const mVal = thisMonth[name] || 0;
+        const yVal = thisYear[name] || 0;
+        html += `<tr><td>${escapeHtml(name)}</td><td class="num">${roundNum(mVal)}${escapeHtml(unit)}</td><td class="num">${roundNum(yVal)}${escapeHtml(unit)}</td></tr>`;
+      }
+      html += '</tbody></table>';
+
+      // 過去年（年間記録のみ）
+      const past = stats.pastYears || {};
+      const pastYearKeys = Object.keys(past).sort((a, b) => Number(b) - Number(a));
+      if (pastYearKeys.length > 0) {
+        html += '<div class="past-years">';
+        for (const yKey of pastYearKeys) {
+          const items = past[yKey];
+          const entries = Object.keys(items).filter((k) => items[k] > 0);
+          if (entries.length === 0) continue;
+          html += `<details><summary>${escapeHtml(yKey)}年 年間記録</summary><div class="past-list">`;
+          for (const k of entries) {
+            const unit = knownUnits[k] || '';
+            html += `<span>${escapeHtml(k)}: <strong>${roundNum(items[k])}${escapeHtml(unit)}</strong></span>`;
+          }
+          html += '</div></details>';
+        }
+        html += '</div>';
+      }
+
+      statsBody.innerHTML = html;
+    }
+
+    function applyServerMeta(data) {
+      if (Array.isArray(data.habits) && data.habits.length > 0) {
+        const changed = JSON.stringify(habitMaster) !== JSON.stringify(data.habits);
+        if (changed) {
+          habitMaster = data.habits;
+          saveJSON(HABITS_CACHE_KEY, habitMaster);
+          renderHabitButtons();
+        }
+      }
+      if (data.stats) {
+        saveJSON(STATS_CACHE_KEY, data.stats);
+        renderStats(data.stats);
+      }
+    }
+
+    async function fetchStats() {
+      if (isFetchingStats || !navigator.onLine) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      isFetchingStats = true;
+      try {
+        const url = `${GAS_URL}?action=stats&token=${encodeURIComponent(token)}&_=${Date.now()}`;
+        const res = await fetch(url);
+        const result = await res.json();
+        if (result.status === 'ok') {
+          applyServerMeta(result);
+        } else if (result.message === 'Unauthorized') {
+          tokenBox.style.display = 'block';
+          setStatus('合言葉が間違っています。設定を確認してください', 'err');
+        }
+      } catch (e) {
+        // オフライン・一時失敗時はキャッシュ表示のまま
+      } finally {
+        isFetchingStats = false;
+      }
+    }
+
+    document.getElementById('refreshStatsBtn').addEventListener('click', fetchStats);
+
+    // 画像プレビュー描画（圧縮済みデータを直接表示）
+    function renderPreviews() {
+      previewList.innerHTML = '';
+      preparedFiles.forEach((item, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'preview-item';
+        if (item.previewUrl) {
+          const img = document.createElement('img');
+          img.src = item.previewUrl;
+          wrap.appendChild(img);
+        } else {
+          wrap.textContent = item.name;
+        }
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'preview-remove';
+        del.textContent = '×';
+        del.onclick = () => {
+          preparedFiles.splice(idx, 1);
+          renderPreviews();
+        };
+        wrap.appendChild(del);
+        previewList.appendChild(wrap);
+      });
+    }
+
+    // 選んだ／貼った瞬間にその場で圧縮してメモリに確保（オフライン切替でも失敗しにくくする）
+    function compressAndReadFile(file) {
+      return new Promise((resolve, reject) => {
+        const isImage = !file.type || file.type.startsWith('image/');
+        const fallbackRead = () => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = String(reader.result || '');
+            resolve({
+              name: file.name || `photo_${Date.now()}.jpg`,
+              mimeType: file.type || 'image/jpeg',
+              data: result.split(',')[1] || '',
+              previewUrl: result.startsWith('data:image/') ? result : ''
+            });
+          };
+          reader.onerror = () => {
+            const msg = (reader.error && reader.error.message) ||
+              '画像を読み込めませんでした（オフラインで読めないクラウド上の写真の可能性があります）';
+            reject(new Error(msg));
+          };
+          reader.readAsDataURL(file);
+        };
+
+        if (!isImage) {
+          fallbackRead();
+          return;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+          try {
+            const max = 1600;
+            let width = img.naturalWidth || img.width;
+            let height = img.naturalHeight || img.height;
+            if (width > max || height > max) {
+              if (width > height) {
+                height = Math.round((height * max) / width);
+                width = max;
+              } else {
+                width = Math.round((width * max) / height);
+                height = max;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            URL.revokeObjectURL(objectUrl);
+
+            const baseName = (file.name || `photo_${Date.now()}`).replace(/\.[^.]+$/, '');
+            resolve({
+              name: `${baseName}.jpg`,
+              mimeType: 'image/jpeg',
+              data: dataUrl.split(',')[1],
+              previewUrl: dataUrl
+            });
+          } catch (err) {
+            URL.revokeObjectURL(objectUrl);
+            reject(err);
+          }
+        };
+
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          fallbackRead();
+        };
+
+        img.src = objectUrl;
+      });
+    }
+
+    async function addFiles(fileArray) {
+      if (!fileArray || fileArray.length === 0) return;
+      preparingCount++;
+      submitBtn.disabled = true;
+      setStatus('画像を準備中...', 'info');
+
+      let failedCount = 0;
+      let lastErrMsg = '';
+      try {
+        for (const f of fileArray) {
+          try {
+            const prepared = await compressAndReadFile(f);
+            preparedFiles.push(prepared);
+          } catch (err) {
+            failedCount++;
+            lastErrMsg = formatError(err);
+          }
+        }
+        renderPreviews();
+        if (failedCount > 0) {
+          setStatus(`一部の画像を読み込めませんでした: ${lastErrMsg}`, 'err');
+        } else {
+          setStatus(`画像を添付しました（計${preparedFiles.length}枚）`, 'info');
+        }
+      } finally {
+        preparingCount--;
+        if (preparingCount === 0) submitBtn.disabled = false;
+      }
+    }
+
+    filesEl.addEventListener('change', async () => {
+      const added = Array.from(filesEl.files || []);
+      try {
+        await addFiles(added);
+      } finally {
+        filesEl.value = '';
+      }
+    });
+
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      const pastedFiles = [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            pastedFiles.push(
+              new File([blob], `paste_${Date.now()}_${Math.floor(Math.random() * 1000)}.${ext}`, { type: blob.type })
+            );
+          }
+        }
+      }
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        addFiles(pastedFiles);
+      }
+    });
+
+    function updateNetStatus() {
+      if (navigator.onLine) {
+        netBadge.textContent = 'オンライン';
+        netBadge.className = 'badge online';
+        syncQueue();
+        fetchStats();
+      } else {
+        netBadge.textContent = 'オフライン（一時保存モード）';
+        netBadge.className = 'badge offline';
+        updateQueueUI();
+      }
+    }
+    window.addEventListener('online', updateNetStatus);
+    window.addEventListener('offline', updateNetStatus);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') updateNetStatus();
+    });
+    window.addEventListener('focus', updateNetStatus);
+
+    // IndexedDB（オフライン一時保存用）
+    function openDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('tsubuyaki_db', 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains('queue')) {
+            req.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
+          }
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onclose = () => { dbPromise = null; };
+          db.onversionchange = () => { db.close(); dbPromise = null; };
+          resolve(db);
+        };
+        req.onerror = () => {
+          dbPromise = null;
+          reject(req.error || new Error('データベースを開けませんでした'));
+        };
+      });
+      return dbPromise;
+    }
+
+    async function addToQueue(item) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readwrite');
+        const req = tx.objectStore('queue').add(item);
+        req.onerror = () => reject(req.error || new Error('一時保存に失敗しました'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = () => reject(tx.error || new Error('一時保存エラー'));
+        tx.onabort = () => reject(tx.error || new Error('一時保存が中断されました（端末の空き容量を確認してください）'));
+      });
+    }
+
+    async function getAllQueue() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readonly');
+        const req = tx.objectStore('queue').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error || new Error('未送信データの読み込みに失敗しました'));
+      });
+    }
+
+    async function removeFromQueue(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('queue', 'readwrite');
+        tx.objectStore('queue').delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error('送信済みデータの削除に失敗しました'));
+      });
+    }
+
+    async function updateQueueUI() {
+      if (isSyncing) {
+        queueBox.style.display = 'none';
+        return;
+      }
+      try {
+        const items = await getAllQueue();
+        if (items.length > 0) {
+          queueBox.style.display = 'flex';
+          queueText.textContent = `未送信の投稿：${items.length}件（電波が戻ると自動送信）`;
+        } else {
+          queueBox.style.display = 'none';
+        }
+      } catch (err) {}
+    }
+
+    async function handleSubmit() {
+      if (submitBtn.disabled || preparingCount > 0) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        tokenBox.style.display = 'block';
+        setStatus('先に合言葉を入力して保存してください', 'err');
+        return;
+      }
+
+      let habitsText = '';
+      try {
+        habitsText = buildHabitsText();
+      } catch (err) {
+        setStatus(formatError(err), 'warn');
+        return;
+      }
+
+      const text = textEl.value.trim();
+      if (!text && !habitsText && preparedFiles.length === 0) {
+        setStatus('内容・習慣・写真のどれかを入れてね', 'warn');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = navigator.onLine ? '送信中...' : '保存中...';
+      setStatus(navigator.onLine ? '送信中...' : '一時保存中...', 'info');
+
+      try {
+        const files = preparedFiles.map(({ name, mimeType, data }) => ({ name, mimeType, data }));
+        const payload = {
+          timestamp: new Date().toISOString(),
+          text,
+          mood: '',
+          habits: habitsText,
+          files
+        };
+
+        await addToQueue(payload);
+
+        textEl.value = '';
+        selectedHabits = {};
+        renderHabitButtons();
+        preparedFiles = [];
+        renderPreviews();
+
+        if (navigator.onLine) {
+          await syncQueue(true);
+        } else {
+          await updateQueueUI();
+          setStatus('オフライン保存しました！電波が戻ったら自動送信します', 'ok');
+        }
+      } catch (err) {
+        setStatus('保存に失敗しました: ' + formatError(err), 'err');
+        await updateQueueUI();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '投稿する';
+      }
+    }
+
+    async function syncQueue(fromSubmit = false) {
+      if (!navigator.onLine) return;
+      if (isSyncing) {
+        if (fromSubmit) pendingResync = true;
+        return;
+      }
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+
+      isSyncing = true;
+      queueBox.style.display = 'none';
+      let sentCount = 0;
+      let hadError = false;
+
+      try {
+        const items = await getAllQueue();
+        if (items.length === 0) return;
+
+        if (!fromSubmit) {
+          setStatus(`未送信の${items.length}件を送信中...`, 'info');
+        }
+
+        let lastMeta = null;
+        for (const item of items) {
+          const res = await fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ ...item, token })
+          });
+          const result = await res.json();
+          if (result.status === 'ok') {
+            await removeFromQueue(item.id);
+            sentCount++;
+            if (result.stats || result.habits) lastMeta = result;
+          } else if (result.message === 'Unauthorized') {
+            setStatus('合言葉が間違っています。設定を確認してください', 'err');
+            tokenBox.style.display = 'block';
+            hadError = true;
+            break;
+          } else {
+            throw new Error(result.message || '送信エラー');
+          }
+        }
+        if (lastMeta) {
+          applyServerMeta(lastMeta);
+        } else if (sentCount > 0) {
+          fetchStats();
+        }
+        if (sentCount > 0) {
+          setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
+        }
+      } catch (err) {
+        hadError = true;
+        setStatus('通信エラー（端末に一時保存済み・あとで自動再送します）', 'warn');
+      } finally {
+        isSyncing = false;
+        if (pendingResync && !hadError && navigator.onLine) {
+          pendingResync = false;
+          syncQueue(true);
+        } else {
+          pendingResync = false;
+          await updateQueueUI();
+        }
+      }
+    }
+
+    submitBtn.addEventListener('click', handleSubmit);
+    document.getElementById('retryBtn').addEventListener('click', () => syncQueue(false));
+    textEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSubmit();
+      }
+    });
+
+    // 初期描画（キャッシュから即時表示 → 裏で最新集計を取得）
+    renderHabitButtons();
+    const cachedStats = loadJSON(STATS_CACHE_KEY);
+    if (cachedStats) renderStats(cachedStats);
+    updateNetStatus();
+    updateQueueUI();
+  </script>
+</body>
+</html>
