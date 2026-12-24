@@ -134,9 +134,12 @@
 
     /* 選択中の数値入力エリア */
     .selected-box {
-      display: none; flex-direction: column; gap: 6px;
+      display: none; flex-direction: column; gap: 8px;
       margin: 10px 0; padding: 10px 12px;
       background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 8px;
+    }
+    .selected-item {
+      display: flex; flex-direction: column; gap: 5px;
     }
     .selected-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -159,6 +162,15 @@
       background: none; border: none; color: #888; font-size: 16px;
       cursor: pointer; padding: 0 4px;
     }
+    /* お酒用クイック加算ボタン */
+    .quick-presets {
+      display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end;
+    }
+    .preset-btn {
+      padding: 4px 8px; font-size: 11px; border: 1px solid #d0d7de;
+      border-radius: 12px; background: #fff; color: #444; cursor: pointer;
+    }
+    .preset-btn:active { background: #e8f0fe; border-color: #1a73e8; }
 
     .token-box {
       display: none; margin-bottom: 14px; padding: 12px;
@@ -190,22 +202,49 @@
     }
     .streak-sub { font-size: 12px; color: #666; }
     .streak-note { font-size: 11px; color: #b06000; }
+
+    /* 純アルコール表示・警告バナー */
+    .alcohol-banner {
+      display: none; margin-bottom: 10px; padding: 8px 10px;
+      border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: #f1f3f4; color: #444;
+    }
+    .alcohol-banner.warn {
+      background: #fce8e6; color: #c5221f; border: 1px solid #f6aea9;
+    }
+
     .stats-table {
-      width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px;
+      width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px;
     }
     .stats-table th {
       text-align: left; font-size: 11px; color: #666; font-weight: 700;
-      padding: 4px 6px; border-bottom: 1px solid #ddd;
+      padding: 4px 4px; border-bottom: 1px solid #ddd; white-space: nowrap;
     }
-    .stats-table th.num, .stats-table td.num { text-align: right; }
+    .stats-table th.num, .stats-table td.num {
+      text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
     .stats-table td {
-      padding: 5px 6px; border-bottom: 1px solid #eee;
+      padding: 5px 4px; border-bottom: 1px solid #eee;
+    }
+    .stats-table .item-unit {
+      font-size: 10px; color: #888; margin-left: 2px; font-weight: normal;
+    }
+    .stats-table .goal-denom {
+      font-size: 10px; color: #888; font-weight: normal;
+    }
+    .stats-table td.goal-met {
+      color: #137333; font-weight: 700; background: #e6f4ea; border-radius: 4px;
+    }
+    .stats-table td.goal-met .goal-denom {
+      color: #137333;
     }
     .stats-table tr.cat-row td {
       font-size: 11px; font-weight: 700; color: #555;
       background: #f0f2f5; padding: 4px 6px; border-bottom: 1px solid #e0e0e0;
     }
     .stats-table tr.is-zero td { color: #aaa; }
+    .stats-table tr.is-zero .item-unit,
+    .stats-table tr.is-zero .goal-denom { color: #ccc; }
     .past-years {
       margin-top: 12px; font-size: 13px;
     }
@@ -286,6 +325,7 @@
       </div>
       <button type="button" class="icon-btn" id="refreshStatsBtn">更新</button>
     </div>
+    <div id="alcoholBanner" class="alcohol-banner"></div>
     <div id="statsBody"><div class="stats-empty">オンライン時に自動集計します</div></div>
   </div>
 
@@ -304,26 +344,35 @@
     const SETTINGS_CACHE_KEY = 'tsubuyaki_settings_cache_v1';
     const COLLAPSED_CATS_KEY = 'tsubuyaki_collapsed_cats_v1';
 
-    // オフライン／初回表示用の初期マスタ（オンライン時はシートの「習慣マスタ」を自動反映）
-    const DEFAULT_HABITS = [
-      { category: '筋トレ・運動系', name: '懸垂', unit: '回', mode: 'num', defaultValue: 5, step: 1 },
-      { category: '筋トレ・運動系', name: 'プランク', unit: '秒', mode: 'num', defaultValue: 60, step: 10 },
-      { category: '筋トレ・運動系', name: 'スクワット', unit: '回', mode: 'num', defaultValue: 20, step: 5 },
-      { category: '筋トレ・運動系', name: 'ランニング', unit: 'km', mode: 'num', defaultValue: 5, step: 0.5 },
-      { category: '筋トレ・運動系', name: 'ちゃり', unit: 'km', mode: 'num', defaultValue: 10, step: 1 },
-      { category: '食事系', name: '夕食抜き', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: '食事系', name: 'スイーツ', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: '良い習慣', name: '早起き', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: '良い習慣', name: '掃除・片付け', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: '良い習慣', name: '勉強', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: 'ほどほど系', name: 'ビール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
-      { category: 'ほどほど系', name: '日本酒', unit: 'ml', mode: 'num', defaultValue: 180, step: 30 },
-      { category: 'ほどほど系', name: 'ワイン', unit: 'ml', mode: 'num', defaultValue: 125, step: 25 },
-      { category: 'ほどほど系', name: 'ハイボール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
-      { category: 'ほどほど系', name: '焼酎水割り', unit: 'ml', mode: 'num', defaultValue: 250, step: 50 },
-    ];
+    // お酒のクイック加算プリセット（単位：ml）
+    const QUICK_PRESETS = {
+      'ビール': [
+        { label: '+350缶', add: 350 },
+        { label: '+500缶', add: 500 },
+        { label: '+ジョッキ400', add: 400 },
+        { label: '+グラス200', add: 200 },
+      ],
+      'ハイボール': [
+        { label: '+350缶', add: 350 },
+        { label: '+ジョッキ350', add: 350 },
+        { label: '+メガ700', add: 700 },
+      ],
+      '日本酒': [
+        { label: '+半合90', add: 90 },
+        { label: '+1合180', add: 180 },
+      ],
+      'ワイン': [
+        { label: '+グラス125', add: 125 },
+        { label: '+250ml', add: 250 },
+      ],
+      '焼酎水割り': [
+        { label: '+グラス250', add: 250 },
+        { label: '+ジョッキ350', add: 350 },
+      ],
+    };
 
-    let habitMaster = loadJSON(HABITS_CACHE_KEY) || DEFAULT_HABITS;
+    let habitMaster = loadJSON(HABITS_CACHE_KEY) || [];
+    let currentSettings = loadJSON(SETTINGS_CACHE_KEY) || {};
     let collapsedCats = loadJSON(COLLAPSED_CATS_KEY) || {};
     let selectedHabits = {}; // { [name]: number | string }
     let preparedFiles = []; // { name, mimeType, data, previewUrl }
@@ -348,6 +397,7 @@
     const streakMain = document.getElementById('streakMain');
     const streakSub = document.getElementById('streakSub');
     const streakNote = document.getElementById('streakNote');
+    const alcoholBanner = document.getElementById('alcoholBanner');
     const statsBody = document.getElementById('statsBody');
     const refreshStatsBtn = document.getElementById('refreshStatsBtn');
     const goalBar = document.getElementById('goalBar');
@@ -398,7 +448,8 @@
 
     // 目標バー描画
     function renderSettings(settings) {
-      const goal = settings && typeof settings.goal === 'string' ? settings.goal.trim() : '';
+      currentSettings = settings || {};
+      const goal = typeof currentSettings.goal === 'string' ? currentSettings.goal.trim() : '';
       if (goal) {
         goalText.textContent = goal;
         goalBar.style.display = 'flex';
@@ -491,7 +542,7 @@
       renderHabitButtons();
     }
 
-    // 選択された数値系習慣の入力行（単位は自動で決まる）
+    // 選択された数値系習慣の入力行（クイック加算ボタン対応）
     function renderSelectedBox() {
       const numSelected = habitMaster.filter(
         (h) => h.mode === 'num' && selectedHabits[h.name] !== undefined
@@ -505,6 +556,9 @@
       selectedBox.innerHTML = '';
 
       for (const h of numSelected) {
+        const itemWrap = document.createElement('div');
+        itemWrap.className = 'selected-item';
+
         const row = document.createElement('div');
         row.className = 'selected-row';
 
@@ -564,7 +618,29 @@
 
         ctrl.append(minus, input, plus, unit, del);
         row.append(nameEl, ctrl);
-        selectedBox.appendChild(row);
+        itemWrap.appendChild(row);
+
+        const presets = QUICK_PRESETS[h.name];
+        if (presets && presets.length > 0) {
+          const pRow = document.createElement('div');
+          pRow.className = 'quick-presets';
+          for (const p of presets) {
+            const pBtn = document.createElement('button');
+            pBtn.type = 'button';
+            pBtn.className = 'preset-btn';
+            pBtn.textContent = p.label;
+            pBtn.onclick = () => {
+              const cur = parseFloat(input.value) || 0;
+              const next = roundNum(cur + p.add);
+              input.value = next;
+              selectedHabits[h.name] = next;
+            };
+            pRow.appendChild(pBtn);
+          }
+          itemWrap.appendChild(pRow);
+        }
+
+        selectedBox.appendChild(itemWrap);
       }
     }
 
@@ -586,7 +662,7 @@
       return parts.join(', ');
     }
 
-    // 集計表示
+    // 集計表示（今日・今週/週目標・今月・今年＋純アルコール）
     function renderStats(stats) {
       if (!stats || !stats.streak) return;
       const st = stats.streak;
@@ -594,32 +670,71 @@
       streakSub.textContent = `最長 ${st.best}日 / 計${st.totalDays}日`;
       streakNote.textContent = (!st.postedToday && st.current > 0) ? '（今日はまだ未投稿）' : '';
 
+      // 今日の純アルコール表示・上限警告
+      const todayAlc = Number(stats.todayAlcohol || 0);
+      const weekAlc = Number(stats.thisWeekAlcohol || 0);
+      const limit = currentSettings && currentSettings.alcoholLimit ? Number(currentSettings.alcoholLimit) : null;
+      if (todayAlc > 0) {
+        const isOver = limit && todayAlc > limit;
+        alcoholBanner.style.display = 'block';
+        alcoholBanner.className = 'alcohol-banner' + (isOver ? ' warn' : '');
+        if (isOver) {
+          alcoholBanner.textContent = `⚠ 今日の純アルコール：${todayAlc}g（上限 ${limit}g 超過 / 今週計 ${weekAlc}g）`;
+        } else if (limit) {
+          alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g / 上限 ${limit}g（今週計 ${weekAlc}g）`;
+        } else {
+          alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g（今週計 ${weekAlc}g）`;
+        }
+      } else {
+        alcoholBanner.style.display = 'none';
+      }
+
       const knownUnits = stats.knownUnits || {};
+      const today = stats.today || {};
+      const thisWeek = stats.thisWeek || {};
       const thisMonth = stats.thisMonth || {};
       const thisYear = stats.thisYear || {};
 
-      let html = `<table class="stats-table"><thead><tr><th>項目</th><th class="num">今月 (${stats.currentMonth}月)</th><th class="num">今年 (${stats.currentYear}年)</th></tr></thead><tbody>`;
+      let html = `<table class="stats-table"><thead><tr><th>項目</th><th class="num">今日</th><th class="num">今週</th><th class="num">今月</th><th class="num">今年</th></tr></thead><tbody>`;
 
       const masterNames = new Set(habitMaster.map((h) => h.name));
       let currentCat = '';
       for (const h of habitMaster) {
         if (h.category !== currentCat) {
           currentCat = h.category;
-          html += `<tr class="cat-row"><td colspan="3">${escapeHtml(currentCat)}</td></tr>`;
+          html += `<tr class="cat-row"><td colspan="5">${escapeHtml(currentCat)}</td></tr>`;
         }
-        const mVal = thisMonth[h.name] || 0;
-        const yVal = thisYear[h.name] || 0;
-        const zeroClass = (mVal === 0 && yVal === 0) ? ' is-zero' : '';
-        html += `<tr class="${zeroClass}"><td>${escapeHtml(h.name)}</td><td class="num">${roundNum(mVal)}${escapeHtml(h.unit)}</td><td class="num">${roundNum(yVal)}${escapeHtml(h.unit)}</td></tr>`;
+        const dVal = roundNum(today[h.name] || 0);
+        const wVal = roundNum(thisWeek[h.name] || 0);
+        const mVal = roundNum(thisMonth[h.name] || 0);
+        const yVal = roundNum(thisYear[h.name] || 0);
+        const hasGoal = h.weeklyGoal !== null && h.weeklyGoal !== undefined && h.weeklyGoal > 0;
+        const goalMet = hasGoal && wVal >= h.weeklyGoal;
+        const zeroClass = (dVal === 0 && wVal === 0 && mVal === 0 && yVal === 0) ? ' is-zero' : '';
+        const weekCell = hasGoal
+          ? `${wVal}<span class="goal-denom">/${roundNum(h.weeklyGoal)}</span>`
+          : `${wVal}`;
+        const weekClass = goalMet ? 'num goal-met' : 'num';
+
+        html += `<tr class="${zeroClass}">`
+          + `<td>${escapeHtml(h.name)}<span class="item-unit">(${escapeHtml(h.unit)})</span></td>`
+          + `<td class="num">${dVal}</td>`
+          + `<td class="${weekClass}">${weekCell}</td>`
+          + `<td class="num">${mVal}</td>`
+          + `<td class="num">${yVal}</td>`
+          + `</tr>`;
       }
 
       // マスタから外したが今年記録がある項目も表示
       for (const name of Object.keys(thisYear)) {
         if (masterNames.has(name)) continue;
         const unit = knownUnits[name] || '';
-        const mVal = thisMonth[name] || 0;
-        const yVal = thisYear[name] || 0;
-        html += `<tr><td>${escapeHtml(name)}</td><td class="num">${roundNum(mVal)}${escapeHtml(unit)}</td><td class="num">${roundNum(yVal)}${escapeHtml(unit)}</td></tr>`;
+        const dVal = roundNum(today[name] || 0);
+        const wVal = roundNum(thisWeek[name] || 0);
+        const mVal = roundNum(thisMonth[name] || 0);
+        const yVal = roundNum(thisYear[name] || 0);
+        const unitSpan = unit ? `<span class="item-unit">(${escapeHtml(unit)})</span>` : '';
+        html += `<tr><td>${escapeHtml(name)}${unitSpan}</td><td class="num">${dVal}</td><td class="num">${wVal}</td><td class="num">${mVal}</td><td class="num">${yVal}</td></tr>`;
       }
       html += '</tbody></table>';
 
@@ -646,6 +761,10 @@
     }
 
     function applyServerMeta(data) {
+      if (data.settings) {
+        saveJSON(SETTINGS_CACHE_KEY, data.settings);
+        renderSettings(data.settings);
+      }
       if (Array.isArray(data.habits) && data.habits.length > 0) {
         const changed = JSON.stringify(habitMaster) !== JSON.stringify(data.habits);
         if (changed) {
@@ -657,10 +776,6 @@
       if (data.stats) {
         saveJSON(STATS_CACHE_KEY, data.stats);
         renderStats(data.stats);
-      }
-      if (data.settings) {
-        saveJSON(SETTINGS_CACHE_KEY, data.settings);
-        renderSettings(data.settings);
       }
     }
 
@@ -1079,11 +1194,10 @@
     });
 
     // 初期描画（キャッシュから即時表示 → 裏で最新集計を取得）
+    renderSettings(currentSettings);
     renderHabitButtons();
     const cachedStats = loadJSON(STATS_CACHE_KEY);
     if (cachedStats) renderStats(cachedStats);
-    const cachedSettings = loadJSON(SETTINGS_CACHE_KEY);
-    if (cachedSettings) renderSettings(cachedSettings);
     updateNetStatus();
     updateQueueUI();
   </script>
