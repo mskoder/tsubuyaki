@@ -14,7 +14,7 @@
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0; padding: 14px 16px 32px; background: #fff; color: #222;
+      margin: 0; padding: 14px 16px 76px; background: #fff; color: #222;
       max-width: 600px; margin-inline: auto;
     }
     .topbar {
@@ -30,23 +30,86 @@
       background: none; border: 1px solid #ddd; border-radius: 8px;
       padding: 4px 10px; font-size: 12px; color: #555; cursor: pointer;
     }
+    .icon-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     textarea {
       width: 100%; height: 128px; padding: 12px; font-size: 16px;
       border: 1px solid #ccc; border-radius: 8px; resize: vertical;
-      font-family: inherit; outline: none;
+      font-family: inherit; outline: none; display: block;
     }
     textarea:focus { border-color: #1a73e8; }
 
-    /* 習慣トラッカー */
-    .habit-section { margin: 12px 0 8px; }
-    .habit-group { margin-bottom: 8px; }
-    .habit-group-label {
-      font-size: 11px; font-weight: 700; color: #666; margin-bottom: 4px;
-      letter-spacing: 0.03em;
+    .submit-btn {
+      width: 100%; padding: 13px; margin-top: 10px; font-size: 16px; font-weight: bold;
+      background: #1a73e8; color: #fff; border: none; border-radius: 8px;
+      cursor: pointer;
     }
+    .submit-btn:disabled { background: #9bbcf0; cursor: not-allowed; }
+    .status {
+      text-align: center; margin-top: 8px; font-size: 14px; font-weight: 600; min-height: 20px;
+    }
+    .status.info { color: #1a73e8; }
+    .status.ok { color: #137333; }
+    .status.warn { color: #b06000; }
+    .status.err { color: #c5221f; }
+    .queue-box {
+      margin-top: 10px; padding: 10px 12px; background: #fef7e0;
+      border-radius: 8px; font-size: 13px; color: #7a4f01;
+      display: none; justify-content: space-between; align-items: center;
+    }
+    .queue-box button {
+      background: #b06000; color: #fff; border: none; border-radius: 6px;
+      padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+
+    /* 画像選択エリア（タップ領域拡大＋余白確保） */
+    .file-row { margin: 14px 0 8px; }
+    .file-input-hidden {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
+    }
+    .file-btn {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; min-height: 48px; padding: 10px 14px;
+      border: 1px dashed #bbb; border-radius: 8px; background: #f8f9fa;
+      font-size: 14px; font-weight: 600; color: #444; cursor: pointer;
+      user-select: none;
+    }
+    .file-btn:active { background: #eef1f5; }
+    .hint { font-size: 11px; color: #777; margin-top: 5px; }
+    .preview-list {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px;
+    }
+    .preview-item {
+      position: relative; width: 72px; height: 72px; border-radius: 8px;
+      overflow: hidden; border: 1px solid #ddd; background: #f8f9fa;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: #555; text-align: center; padding: 4px;
+    }
+    .preview-item img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .preview-remove {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      border-radius: 50%; border: none; background: rgba(0,0,0,0.65);
+      color: #fff; font-size: 12px; line-height: 20px; text-align: center;
+      cursor: pointer; padding: 0;
+    }
+
+    /* 習慣トラッカー（折り畳み対応） */
+    .habit-section { margin: 16px 0 8px; }
+    .habit-group { margin-bottom: 10px; }
+    .habit-group-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; padding: 6px 2px; margin-bottom: 4px;
+      background: none; border: none; border-bottom: 1px solid #eee;
+      font-size: 12px; font-weight: 700; color: #555;
+      letter-spacing: 0.03em; cursor: pointer; text-align: left;
+    }
+    .habit-group-toggle .arrow { font-size: 12px; color: #888; }
     .habit-chips {
-      display: flex; flex-wrap: wrap; gap: 6px;
+      display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px;
     }
+    .habit-group.collapsed .habit-chips { display: none; }
     .habit-btn {
       padding: 6px 12px; border: 1px solid #ccc; border-radius: 18px;
       background: #fff; font-size: 13px; color: #333; cursor: pointer;
@@ -61,7 +124,8 @@
     .habit-btn.active[data-cat="良い習慣"] {
       background: #137333; color: #fff; border-color: #137333;
     }
-    .habit-btn.active[data-cat="悪習慣"] {
+    .habit-btn.active[data-cat="悪習慣"],
+    .habit-btn.active[data-cat="ほどほど系"] {
       background: #c5221f; color: #fff; border-color: #c5221f;
     }
     .habit-btn.active {
@@ -96,48 +160,6 @@
       cursor: pointer; padding: 0 4px;
     }
 
-    .file-row { margin: 10px 0 8px; font-size: 14px; }
-    .hint { font-size: 11px; color: #777; margin-top: 3px; }
-    .preview-list {
-      display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px;
-    }
-    .preview-item {
-      position: relative; width: 72px; height: 72px; border-radius: 8px;
-      overflow: hidden; border: 1px solid #ddd; background: #f8f9fa;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 11px; color: #555; text-align: center; padding: 4px;
-    }
-    .preview-item img {
-      width: 100%; height: 100%; object-fit: cover; display: block;
-    }
-    .preview-remove {
-      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
-      border-radius: 50%; border: none; background: rgba(0,0,0,0.65);
-      color: #fff; font-size: 12px; line-height: 20px; text-align: center;
-      cursor: pointer; padding: 0;
-    }
-    .submit-btn {
-      width: 100%; padding: 13px; font-size: 16px; font-weight: bold;
-      background: #1a73e8; color: #fff; border: none; border-radius: 8px;
-      cursor: pointer;
-    }
-    .submit-btn:disabled { background: #9bbcf0; cursor: not-allowed; }
-    .status {
-      text-align: center; margin-top: 12px; font-size: 14px; font-weight: 600; min-height: 20px;
-    }
-    .status.info { color: #1a73e8; }
-    .status.ok { color: #137333; }
-    .status.warn { color: #b06000; }
-    .status.err { color: #c5221f; }
-    .queue-box {
-      margin-top: 12px; padding: 10px 12px; background: #fef7e0;
-      border-radius: 8px; font-size: 13px; color: #7a4f01;
-      display: none; justify-content: space-between; align-items: center;
-    }
-    .queue-box button {
-      background: #b06000; color: #fff; border: none; border-radius: 6px;
-      padding: 6px 10px; font-size: 12px; cursor: pointer;
-    }
     .token-box {
       display: none; margin-bottom: 14px; padding: 12px;
       background: #f1f3f4; border-radius: 8px;
@@ -198,6 +220,29 @@
       font-size: 12px; color: #333;
     }
     .stats-empty { font-size: 12px; color: #777; }
+
+    /* 画面下部 目標固定バー */
+    .goal-bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      background: rgba(255, 255, 255, 0.96);
+      border-top: 1px solid #e0e0e0;
+      padding: 10px 16px;
+      font-size: 13px; color: #333;
+      display: none; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .goal-bar-inner {
+      width: 100%; max-width: 600px;
+      display: flex; align-items: baseline; gap: 8px;
+    }
+    .goal-label {
+      font-size: 11px; font-weight: 700; color: #137333;
+      background: #e6f4ea; padding: 2px 7px; border-radius: 10px;
+      white-space: nowrap;
+    }
+    .goal-text {
+      font-weight: 600; color: #222; word-break: break-word;
+    }
   </style>
 </head>
 <body>
@@ -214,15 +259,6 @@
 
   <textarea id="text" placeholder="いまなにしてる？（Ctrl+Vで画像・Ctrl+Enterで投稿）"></textarea>
 
-  <div id="habitSection" class="habit-section"></div>
-  <div id="selectedBox" class="selected-box"></div>
-
-  <div class="file-row">
-    <input type="file" id="files" accept="image/*" multiple>
-    <div class="hint">※PCではスクショをそのまま Ctrl+V で貼り付けられます</div>
-  </div>
-  <div id="previewList" class="preview-list"></div>
-
   <button id="submitBtn" class="submit-btn">投稿する</button>
   <div id="status" class="status"></div>
 
@@ -230,6 +266,16 @@
     <span id="queueText">未送信の投稿があります</span>
     <button id="retryBtn">今すぐ送信</button>
   </div>
+
+  <div class="file-row">
+    <input type="file" id="files" class="file-input-hidden" accept="image/*" multiple>
+    <label for="files" class="file-btn">📷 写真・画像を追加</label>
+    <div class="hint">※PCではスクショをそのまま Ctrl+V で貼り付けられます</div>
+  </div>
+  <div id="previewList" class="preview-list"></div>
+
+  <div id="habitSection" class="habit-section"></div>
+  <div id="selectedBox" class="selected-box"></div>
 
   <div id="statsCard" class="stats-card">
     <div class="stats-header">
@@ -243,11 +289,20 @@
     <div id="statsBody"><div class="stats-empty">オンライン時に自動集計します</div></div>
   </div>
 
+  <div id="goalBar" class="goal-bar">
+    <div class="goal-bar-inner">
+      <span class="goal-label">目標</span>
+      <span id="goalText" class="goal-text"></span>
+    </div>
+  </div>
+
   <script>
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbwBrV51viLuNYg1EEWLbIF6undhxi-x8qA08XLbCqAfoBGm9iQT_WwkoxcosxpAB-Lt/exec';
     const TOKEN_KEY = 'tsubuyaki_secret_token';
     const HABITS_CACHE_KEY = 'tsubuyaki_habits_cache_v1';
     const STATS_CACHE_KEY = 'tsubuyaki_stats_cache_v1';
+    const SETTINGS_CACHE_KEY = 'tsubuyaki_settings_cache_v1';
+    const COLLAPSED_CATS_KEY = 'tsubuyaki_collapsed_cats_v1';
 
     // オフライン／初回表示用の初期マスタ（オンライン時はシートの「習慣マスタ」を自動反映）
     const DEFAULT_HABITS = [
@@ -261,14 +316,15 @@
       { category: '良い習慣', name: '早起き', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
       { category: '良い習慣', name: '掃除・片付け', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
       { category: '良い習慣', name: '勉強', unit: '回', mode: 'check', defaultValue: 1, step: 1 },
-      { category: '悪習慣', name: 'ビール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
-      { category: '悪習慣', name: '日本酒', unit: 'ml', mode: 'num', defaultValue: 180, step: 30 },
-      { category: '悪習慣', name: 'ワイン', unit: 'ml', mode: 'num', defaultValue: 125, step: 25 },
-      { category: '悪習慣', name: 'ハイボール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
-      { category: '悪習慣', name: '焼酎水割り', unit: 'ml', mode: 'num', defaultValue: 250, step: 50 },
+      { category: 'ほどほど系', name: 'ビール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
+      { category: 'ほどほど系', name: '日本酒', unit: 'ml', mode: 'num', defaultValue: 180, step: 30 },
+      { category: 'ほどほど系', name: 'ワイン', unit: 'ml', mode: 'num', defaultValue: 125, step: 25 },
+      { category: 'ほどほど系', name: 'ハイボール', unit: 'ml', mode: 'num', defaultValue: 350, step: 50 },
+      { category: 'ほどほど系', name: '焼酎水割り', unit: 'ml', mode: 'num', defaultValue: 250, step: 50 },
     ];
 
     let habitMaster = loadJSON(HABITS_CACHE_KEY) || DEFAULT_HABITS;
+    let collapsedCats = loadJSON(COLLAPSED_CATS_KEY) || {};
     let selectedHabits = {}; // { [name]: number | string }
     let preparedFiles = []; // { name, mimeType, data, previewUrl }
     let preparingCount = 0;
@@ -293,6 +349,9 @@
     const streakSub = document.getElementById('streakSub');
     const streakNote = document.getElementById('streakNote');
     const statsBody = document.getElementById('statsBody');
+    const refreshStatsBtn = document.getElementById('refreshStatsBtn');
+    const goalBar = document.getElementById('goalBar');
+    const goalText = document.getElementById('goalText');
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -337,6 +396,17 @@
       }[c]));
     }
 
+    // 目標バー描画
+    function renderSettings(settings) {
+      const goal = settings && typeof settings.goal === 'string' ? settings.goal.trim() : '';
+      if (goal) {
+        goalText.textContent = goal;
+        goalBar.style.display = 'flex';
+      } else {
+        goalBar.style.display = 'none';
+      }
+    }
+
     // 合言葉設定
     function checkTokenUI() {
       const saved = localStorage.getItem(TOKEN_KEY);
@@ -362,7 +432,7 @@
       fetchStats();
     });
 
-    // 習慣ボタン描画
+    // 習慣ボタン描画（全カテゴリ折り畳み・状態記憶対応）
     function renderHabitButtons() {
       const groups = [];
       const groupMap = {};
@@ -376,12 +446,24 @@
 
       habitSection.innerHTML = '';
       for (const cat of groups) {
+        const isCollapsed = !!collapsedCats[cat];
         const g = document.createElement('div');
-        g.className = 'habit-group';
-        const label = document.createElement('div');
-        label.className = 'habit-group-label';
-        label.textContent = cat;
-        g.appendChild(label);
+        g.className = 'habit-group' + (isCollapsed ? ' collapsed' : '');
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'habit-group-toggle';
+        toggle.innerHTML = `<span>${escapeHtml(cat)}</span><span class="arrow">${isCollapsed ? '▸' : '▾'}</span>`;
+        toggle.onclick = () => {
+          if (collapsedCats[cat]) {
+            delete collapsedCats[cat];
+          } else {
+            collapsedCats[cat] = true;
+          }
+          saveJSON(COLLAPSED_CATS_KEY, collapsedCats);
+          renderHabitButtons();
+        };
+        g.appendChild(toggle);
 
         const chips = document.createElement('div');
         chips.className = 'habit-chips';
@@ -576,6 +658,10 @@
         saveJSON(STATS_CACHE_KEY, data.stats);
         renderStats(data.stats);
       }
+      if (data.settings) {
+        saveJSON(SETTINGS_CACHE_KEY, data.settings);
+        renderSettings(data.settings);
+      }
     }
 
     async function fetchStats() {
@@ -583,6 +669,8 @@
       const token = localStorage.getItem(TOKEN_KEY);
       if (!token) return;
       isFetchingStats = true;
+      refreshStatsBtn.disabled = true;
+      refreshStatsBtn.textContent = '更新中...';
       try {
         const url = `${GAS_URL}?action=stats&token=${encodeURIComponent(token)}&_=${Date.now()}`;
         const res = await fetch(url);
@@ -597,10 +685,12 @@
         // オフライン・一時失敗時はキャッシュ表示のまま
       } finally {
         isFetchingStats = false;
+        refreshStatsBtn.disabled = false;
+        refreshStatsBtn.textContent = '更新';
       }
     }
 
-    document.getElementById('refreshStatsBtn').addEventListener('click', fetchStats);
+    refreshStatsBtn.addEventListener('click', fetchStats);
 
     // 画像プレビュー描画（圧縮済みデータを直接表示）
     function renderPreviews() {
@@ -946,7 +1036,7 @@
           if (result.status === 'ok') {
             await removeFromQueue(item.id);
             sentCount++;
-            if (result.stats || result.habits) lastMeta = result;
+            if (result.stats || result.habits || result.settings) lastMeta = result;
           } else if (result.message === 'Unauthorized') {
             setStatus('合言葉が間違っています。設定を確認してください', 'err');
             tokenBox.style.display = 'block';
@@ -992,6 +1082,8 @@
     renderHabitButtons();
     const cachedStats = loadJSON(STATS_CACHE_KEY);
     if (cachedStats) renderStats(cachedStats);
+    const cachedSettings = loadJSON(SETTINGS_CACHE_KEY);
+    if (cachedSettings) renderSettings(cachedSettings);
     updateNetStatus();
     updateQueueUI();
   </script>
