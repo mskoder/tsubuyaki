@@ -209,7 +209,10 @@
       border-radius: 8px; font-size: 12px; font-weight: 600;
       background: #f1f3f4; color: #444;
     }
-    .alcohol-banner.warn {
+    .alcohol-banner.caution {
+      background: #fef7e0; color: #b06000; border: 1px solid #f6d58e;
+    }
+    .alcohol-banner.danger {
       background: #fce8e6; color: #c5221f; border: 1px solid #f6aea9;
     }
 
@@ -670,18 +673,25 @@
       streakSub.textContent = `最長 ${st.best}日 / 計${st.totalDays}日`;
       streakNote.textContent = (!st.postedToday && st.current > 0) ? '（今日はまだ未投稿）' : '';
 
-      // 今日の純アルコール表示・上限警告
+      // 今日の純アルコール表示・2段階警告（注意／おかわり禁止）
       const todayAlc = Number(stats.todayAlcohol || 0);
       const weekAlc = Number(stats.thisWeekAlcohol || 0);
-      const limit = currentSettings && currentSettings.alcoholLimit ? Number(currentSettings.alcoholLimit) : null;
+      const warnLine = currentSettings && currentSettings.alcoholWarn ? Number(currentSettings.alcoholWarn) : null;
+      const limitLine = currentSettings && currentSettings.alcoholLimit ? Number(currentSettings.alcoholLimit) : null;
       if (todayAlc > 0) {
-        const isOver = limit && todayAlc > limit;
+        const isDanger = limitLine && todayAlc >= limitLine;
+        const isCaution = !isDanger && warnLine && todayAlc >= warnLine;
         alcoholBanner.style.display = 'block';
-        alcoholBanner.className = 'alcohol-banner' + (isOver ? ' warn' : '');
-        if (isOver) {
-          alcoholBanner.textContent = `⚠ 今日の純アルコール：${todayAlc}g（上限 ${limit}g 超過 / 今週計 ${weekAlc}g）`;
-        } else if (limit) {
-          alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g / 上限 ${limit}g（今週計 ${weekAlc}g）`;
+        alcoholBanner.className = 'alcohol-banner' + (isDanger ? ' danger' : (isCaution ? ' caution' : ''));
+        if (isDanger) {
+          alcoholBanner.textContent = `🛑 今日の純アルコール：${todayAlc}g（${limitLine}g到達・おかわり禁止！ / 今週計 ${weekAlc}g）`;
+        } else if (isCaution) {
+          const capText = limitLine ? ` / 上限${limitLine}g` : '';
+          alcoholBanner.textContent = `⚠ 今日の純アルコール：${todayAlc}g（普段目安 ${warnLine}g 超過${capText} / 今週計 ${weekAlc}g）`;
+        } else if (warnLine && limitLine) {
+          alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g（目安 ${warnLine}g / 上限 ${limitLine}g / 今週計 ${weekAlc}g）`;
+        } else if (limitLine) {
+          alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g / 上限 ${limitLine}g（今週計 ${weekAlc}g）`;
         } else {
           alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g（今週計 ${weekAlc}g）`;
         }
