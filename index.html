@@ -16,6 +16,87 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0; padding: 14px 16px 76px; background: #fff; color: #222;
       max-width: 600px; margin-inline: auto;
+      transition: background-color 0.25s ease;
+    }
+    body.alcohol-caution {
+      background: #fff8e1;
+      border-top: 5px solid #e37400;
+    }
+    body.alcohol-danger {
+      background: #ffebee;
+      border-top: 6px solid #c5221f;
+    }
+    body.alcohol-caution .stats-card {
+      background: #fffdf5; border-color: #f6d58e;
+    }
+    body.alcohol-danger .stats-card {
+      background: #fff5f5; border-color: #f6aea9;
+    }
+    body.alcohol-caution .goal-bar {
+      background: rgba(255, 248, 225, 0.96); border-top-color: #f6d58e;
+    }
+    body.alcohol-danger .goal-bar {
+      background: rgba(255, 235, 238, 0.96); border-top-color: #f6aea9;
+    }
+
+    /* 画面最上部 アルコール警戒メーター（T-23） */
+    .alcohol-top {
+      display: none;
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #d0d7de;
+      background: #f1f3f4;
+      color: #333;
+    }
+    .alcohol-top.caution {
+      background: #fef7e0;
+      border: 2px solid #e37400;
+      color: #8d4900;
+    }
+    .alcohol-top.danger {
+      background: #c5221f;
+      border: 2px solid #8c1412;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(197, 34, 31, 0.28);
+    }
+    .alcohol-top-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .alcohol-top-title {
+      font-size: 14px; font-weight: 800;
+    }
+    .alcohol-top-sub {
+      font-size: 12px; font-weight: 600; opacity: 0.92;
+    }
+    .alcohol-meter {
+      position: relative;
+      height: 8px;
+      margin-top: 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+    }
+    .alcohol-top.danger .alcohol-meter {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    .alcohol-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: #1a73e8;
+      transition: width 0.25s ease;
+    }
+    .alcohol-top.caution .alcohol-meter-fill { background: #e37400; }
+    .alcohol-top.danger .alcohol-meter-fill { background: #fff; }
+    .alcohol-meter-mark {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+    .alcohol-top.danger .alcohol-meter-mark {
+      background: rgba(255, 255, 255, 0.75);
     }
     .topbar {
       display: flex; justify-content: space-between; align-items: center;
@@ -300,6 +381,17 @@
     <button id="saveTokenBtn">保存する</button>
   </div>
 
+  <div id="alcoholTop" class="alcohol-top" role="status" aria-live="polite">
+    <div class="alcohol-top-head">
+      <span id="alcoholTopTitle" class="alcohol-top-title"></span>
+      <span id="alcoholTopSub" class="alcohol-top-sub"></span>
+    </div>
+    <div id="alcoholMeter" class="alcohol-meter">
+      <div id="alcoholMeterFill" class="alcohol-meter-fill"></div>
+      <div id="alcoholMeterMark" class="alcohol-meter-mark"></div>
+    </div>
+  </div>
+
   <textarea id="text" placeholder="いまなにしてる？（Ctrl+Vで画像・Ctrl+Enterで投稿）"></textarea>
 
   <button id="submitBtn" class="submit-btn">投稿する</button>
@@ -396,6 +488,9 @@
     let isSyncing = false;
     let pendingResync = false;
     let isFetchingStats = false;
+    let lastStatsFetchAt = 0;
+    const AUTO_REFRESH_MS = 60000; // 画面表示中は60秒ごとに自動更新（F5不要化）
+    const FETCH_COOLDOWN_MS = 5000;
     let dbPromise = null;
 
     const textEl = document.getElementById('text');
@@ -417,6 +512,12 @@
     const streakSub = document.getElementById('streakSub');
     const streakNote = document.getElementById('streakNote');
     const alcoholBanner = document.getElementById('alcoholBanner');
+    const alcoholTop = document.getElementById('alcoholTop');
+    const alcoholTopTitle = document.getElementById('alcoholTopTitle');
+    const alcoholTopSub = document.getElementById('alcoholTopSub');
+    const alcoholMeter = document.getElementById('alcoholMeter');
+    const alcoholMeterFill = document.getElementById('alcoholMeterFill');
+    const alcoholMeterMark = document.getElementById('alcoholMeterMark');
     const statsBody = document.getElementById('statsBody');
     const refreshStatsBtn = document.getElementById('refreshStatsBtn');
     const goalBar = document.getElementById('goalBar');
@@ -542,7 +643,7 @@
       tokenBox.style.display = 'none';
       setStatus('合言葉を保存しました', 'ok');
       syncQueue();
-      fetchStats();
+      fetchStats(true);
     });
 
     // 習慣ボタン描画（全カテゴリ折り畳み・状態記憶対応）
@@ -744,30 +845,68 @@
       streakSub.textContent = `最長 ${st.best}日 / 計${st.totalDays}日`;
       streakNote.textContent = (!st.postedToday && st.current > 0) ? '（今日はまだ未投稿）' : '';
 
-      // 今日の純アルコール表示・2段階警告（注意／おかわり禁止）
+      // 今日の純アルコール表示・画面全体の2段階警戒モード（T-23）
       const todayAlc = Number(stats.todayAlcohol || 0);
       const weekAlc = Number(stats.thisWeekAlcohol || 0);
       const warnLine = currentSettings && currentSettings.alcoholWarn ? Number(currentSettings.alcoholWarn) : null;
       const limitLine = currentSettings && currentSettings.alcoholLimit ? Number(currentSettings.alcoholLimit) : null;
+      const isDanger = !!(todayAlc > 0 && limitLine && todayAlc >= limitLine);
+      const isCaution = !!(todayAlc > 0 && !isDanger && warnLine && todayAlc >= warnLine);
+
+      document.body.classList.toggle('alcohol-danger', isDanger);
+      document.body.classList.toggle('alcohol-caution', isCaution);
+
       if (todayAlc > 0) {
-        const isDanger = limitLine && todayAlc >= limitLine;
-        const isCaution = !isDanger && warnLine && todayAlc >= warnLine;
         alcoholBanner.style.display = 'block';
         alcoholBanner.className = 'alcohol-banner' + (isDanger ? ' danger' : (isCaution ? ' caution' : ''));
+        alcoholTop.style.display = 'block';
+        alcoholTop.className = 'alcohol-top' + (isDanger ? ' danger' : (isCaution ? ' caution' : ''));
+
         if (isDanger) {
+          const overG = Math.round((todayAlc - limitLine) * 10) / 10;
+          const overText = overG > 0 ? `+${overG}g超過` : '上限到達';
           alcoholBanner.textContent = `🛑 今日の純アルコール：${todayAlc}g（${limitLine}g到達・おかわり禁止！ / 今週計 ${weekAlc}g）`;
+          alcoholTopTitle.textContent = `🛑 おかわり禁止！ 今日 ${todayAlc}g / 上限${limitLine}g`;
+          alcoholTopSub.textContent = `${overText}・今週計 ${weekAlc}g`;
         } else if (isCaution) {
           const capText = limitLine ? ` / 上限${limitLine}g` : '';
+          const remainText = limitLine ? `上限まで残り ${Math.round((limitLine - todayAlc) * 10) / 10}g` : `目安${warnLine}g超過`;
           alcoholBanner.textContent = `⚠ 今日の純アルコール：${todayAlc}g（普段目安 ${warnLine}g 超過${capText} / 今週計 ${weekAlc}g）`;
+          alcoholTopTitle.textContent = `⚠ 飲みすぎ注意：今日 ${todayAlc}g（目安${warnLine}g超過）`;
+          alcoholTopSub.textContent = `${remainText}・今週計 ${weekAlc}g`;
         } else if (warnLine && limitLine) {
+          const remainWarn = Math.round((warnLine - todayAlc) * 10) / 10;
           alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g（目安 ${warnLine}g / 上限 ${limitLine}g / 今週計 ${weekAlc}g）`;
+          alcoholTopTitle.textContent = `🍶 今日の純アルコール：${todayAlc}g`;
+          alcoholTopSub.textContent = `目安${warnLine}gまであと${remainWarn}g・上限${limitLine}g・今週計 ${weekAlc}g`;
         } else if (limitLine) {
+          const remainLim = Math.round((limitLine - todayAlc) * 10) / 10;
           alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g / 上限 ${limitLine}g（今週計 ${weekAlc}g）`;
+          alcoholTopTitle.textContent = `🍶 今日の純アルコール：${todayAlc}g / 上限${limitLine}g`;
+          alcoholTopSub.textContent = `残り${remainLim}g・今週計 ${weekAlc}g`;
         } else {
           alcoholBanner.textContent = `🍶 今日の純アルコール：${todayAlc}g（今週計 ${weekAlc}g）`;
+          alcoholTopTitle.textContent = `🍶 今日の純アルコール：${todayAlc}g`;
+          alcoholTopSub.textContent = `今週計 ${weekAlc}g`;
+        }
+
+        const maxRef = limitLine || warnLine || 0;
+        if (maxRef > 0) {
+          alcoholMeter.style.display = 'block';
+          const pct = Math.min(100, Math.max(0, (todayAlc / maxRef) * 100));
+          alcoholMeterFill.style.width = `${pct}%`;
+          if (warnLine && limitLine && warnLine < limitLine) {
+            alcoholMeterMark.style.display = 'block';
+            alcoholMeterMark.style.left = `${(warnLine / limitLine) * 100}%`;
+          } else {
+            alcoholMeterMark.style.display = 'none';
+          }
+        } else {
+          alcoholMeter.style.display = 'none';
         }
       } else {
         alcoholBanner.style.display = 'none';
+        alcoholTop.style.display = 'none';
       }
 
       const knownUnits = stats.knownUnits || {};
@@ -860,11 +999,14 @@
       }
     }
 
-    async function fetchStats() {
+    async function fetchStats(force = false) {
       if (isFetchingStats || !navigator.onLine) return;
+      const now = Date.now();
+      if (!force && (now - lastStatsFetchAt) < FETCH_COOLDOWN_MS) return;
       const token = localStorage.getItem(TOKEN_KEY);
       if (!token) return;
       isFetchingStats = true;
+      lastStatsFetchAt = now;
       refreshStatsBtn.disabled = true;
       refreshStatsBtn.textContent = '更新中...';
       try {
@@ -889,7 +1031,7 @@
       }
     }
 
-    refreshStatsBtn.addEventListener('click', fetchStats);
+    refreshStatsBtn.addEventListener('click', () => fetchStats(true));
 
     // 画像プレビュー描画（圧縮済みデータを直接表示）
     function renderPreviews() {
@@ -1295,6 +1437,13 @@
     if (cachedStats) renderStats(cachedStats);
     updateNetStatus();
     updateQueueUI();
+
+    // 画面表示中は60秒ごとに自動更新（PCで開きっぱなしでもF5不要でアラート反映）
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        fetchStats(false);
+      }
+    }, AUTO_REFRESH_MS);
   </script>
 </body>
 </html>
