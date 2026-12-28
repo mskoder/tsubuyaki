@@ -389,7 +389,10 @@
     let selectedHabits = {}; // { [name]: number | string }
     let habitTouched = {}; // { [name]: boolean } 初期値から操作済みか
     let preparedFiles = []; // { name, mimeType, data, previewUrl }
+    const SYNC_LOCK_KEY = 'tsubuyaki_sync_lock_v1';
+    const TAB_ID = 'tab_' + Math.random().toString(36).slice(2) + '_' + Date.now();
     let preparingCount = 0;
+    let isSubmitting = false;
     let isSyncing = false;
     let pendingResync = false;
     let isFetchingStats = false;
@@ -420,7 +423,7 @@
     const goalText = document.getElementById('goalText');
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
 
     function loadJSON(key) {
@@ -440,6 +443,39 @@
 
     function roundNum(n) {
       return Math.round(n * 100) / 100;
+    }
+
+    function generateClientId() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      return 'cid_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+    }
+
+    // 複数タブによる同一キューの同時送信を防ぐロック
+    async function runWithSyncLock(fn) {
+      if (navigator.locks && typeof navigator.locks.request === 'function') {
+        return navigator.locks.request('tsubuyaki_sync_queue', { ifAvailable: true }, async (lock) => {
+          if (!lock) return false;
+          await fn();
+          return true;
+        });
+      }
+      const now = Date.now();
+      const current = loadJSON(SYNC_LOCK_KEY);
+      if (current && current.owner !== TAB_ID && (now - current.ts) < 30000) {
+        return false;
+      }
+      saveJSON(SYNC_LOCK_KEY, { owner: TAB_ID, ts: now });
+      try {
+        await fn();
+        return true;
+      } finally {
+        const cur = loadJSON(SYNC_LOCK_KEY);
+        if (cur && cur.owner === TAB_ID) {
+          try { localStorage.removeItem(SYNC_LOCK_KEY); } catch (e) {}
+        }
+      }
     }
 
     function formatError(err) {
@@ -1107,7 +1143,7 @@
     }
 
     async function handleSubmit() {
-      if (submitBtn.disabled || preparingCount > 0) return;
+      if (isSubmitting || submitBtn.disabled || preparingCount > 0) return;
       const token = localStorage.getItem(TOKEN_KEY);
       if (!token) {
         tokenBox.style.display = 'block';
@@ -1129,6 +1165,7 @@
         return;
       }
 
+      isSubmitting = true;
       setSubmitDisabled(true);
       setSubmitLabel(navigator.onLine ? '送信中...' : '保存中...');
       setStatus(navigator.onLine ? '送信中...' : '一時保存中...', 'info');
@@ -1136,6 +1173,7 @@
       try {
         const files = preparedFiles.map(({ name, mimeType, data }) => ({ name, mimeType, data }));
         const payload = {
+          clientId: generateClientId(),
           timestamp: new Date().toISOString(),
           text,
           mood: '',
@@ -1162,6 +1200,7 @@
         setStatus('保存に失敗しました: ' + formatError(err), 'err');
         await updateQueueUI();
       } finally {
+        isSubmitting = false;
         setSubmitDisabled(false);
         setSubmitLabel('投稿する');
       }
@@ -1177,53 +1216,59 @@
       if (!token) return;
 
       isSyncing = true;
-      queueBox.style.display = 'none';
-      let sentCount = 0;
       let hadError = false;
+      let acquired = false;
 
       try {
-        const items = await getAllQueue();
-        if (items.length === 0) return;
+        acquired = await runWithSyncLock(async () => {
+          const items = await getAllQueue();
+          if (items.length === 0) return;
 
-        if (!fromSubmit) {
-          setStatus(`未送信の${items.length}件を送信中...`, 'info');
-        }
-
-        let lastMeta = null;
-        for (const item of items) {
-          const res = await fetch(GAS_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ ...item, token })
-          });
-          const result = await res.json();
-          if (result.status === 'ok') {
-            await removeFromQueue(item.id);
-            sentCount++;
-            if (result.stats || result.habits || result.settings) lastMeta = result;
-          } else if (result.message === 'Unauthorized') {
-            setStatus('合言葉が間違っています。設定を確認してください', 'err');
-            tokenBox.style.display = 'block';
-            hadError = true;
-            break;
-          } else {
-            throw new Error(result.message || '送信エラー');
+          queueBox.style.display = 'none';
+          if (!fromSubmit) {
+            setStatus(`未送信の${items.length}件を送信中...`, 'info');
           }
-        }
-        if (lastMeta) {
-          applyServerMeta(lastMeta);
-        } else if (sentCount > 0) {
-          fetchStats();
-        }
-        if (sentCount > 0) {
-          setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
-        }
+
+          let sentCount = 0;
+          let lastMeta = null;
+          for (const item of items) {
+            const clientId = item.clientId || (`legacy_${item.id}_${item.timestamp || ''}`);
+            const res = await fetch(GAS_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ ...item, clientId, token })
+            });
+            const result = await res.json();
+            if (result.status === 'ok') {
+              await removeFromQueue(item.id);
+              sentCount++;
+              if (result.stats || result.habits || result.settings) lastMeta = result;
+            } else if (result.message === 'Unauthorized') {
+              setStatus('合言葉が間違っています。設定を確認してください', 'err');
+              tokenBox.style.display = 'block';
+              hadError = true;
+              break;
+            } else {
+              throw new Error(result.message || '送信エラー');
+            }
+          }
+          if (lastMeta) {
+            applyServerMeta(lastMeta);
+          } else if (sentCount > 0) {
+            fetchStats();
+          }
+          if (sentCount > 0) {
+            setStatus(fromSubmit ? '投稿しました！' : `未送信の${sentCount}件を送信しました！`, 'ok');
+          }
+        });
       } catch (err) {
         hadError = true;
         setStatus('通信エラー（端末に一時保存済み・あとで自動再送します）', 'warn');
       } finally {
         isSyncing = false;
-        if (pendingResync && !hadError && navigator.onLine) {
+        if (!acquired && fromSubmit && navigator.onLine) {
+          setTimeout(() => syncQueue(true), 1500);
+        } else if (pendingResync && !hadError && navigator.onLine) {
           pendingResync = false;
           syncQueue(true);
         } else {
