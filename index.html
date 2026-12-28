@@ -44,6 +44,7 @@
       cursor: pointer;
     }
     .submit-btn:disabled { background: #9bbcf0; cursor: not-allowed; }
+    .submit-btn-bottom { margin-top: 12px; }
     .status {
       text-align: center; margin-top: 8px; font-size: 14px; font-weight: 600; min-height: 20px;
     }
@@ -319,6 +320,9 @@
   <div id="habitSection" class="habit-section"></div>
   <div id="selectedBox" class="selected-box"></div>
 
+  <button id="submitBtnBottom" class="submit-btn submit-btn-bottom">投稿する</button>
+  <div id="statusBottom" class="status"></div>
+
   <div id="statsCard" class="stats-card">
     <div class="stats-header">
       <div class="streak-banner">
@@ -383,6 +387,7 @@
     let currentSettings = loadJSON(SETTINGS_CACHE_KEY) || {};
     let collapsedCats = loadJSON(COLLAPSED_CATS_KEY) || {};
     let selectedHabits = {}; // { [name]: number | string }
+    let habitTouched = {}; // { [name]: boolean } 初期値から操作済みか
     let preparedFiles = []; // { name, mimeType, data, previewUrl }
     let preparingCount = 0;
     let isSyncing = false;
@@ -396,7 +401,10 @@
     const filesEl = document.getElementById('files');
     const previewList = document.getElementById('previewList');
     const submitBtn = document.getElementById('submitBtn');
+    const submitBtnBottom = document.getElementById('submitBtnBottom');
+    const submitBtns = [submitBtn, submitBtnBottom];
     const statusEl = document.getElementById('status');
+    const statusBottomEl = document.getElementById('statusBottom');
     const netBadge = document.getElementById('netBadge');
     const queueBox = document.getElementById('queueBox');
     const queueText = document.getElementById('queueText');
@@ -443,9 +451,19 @@
       return String(err);
     }
 
+    function setSubmitDisabled(disabled) {
+      for (const btn of submitBtns) btn.disabled = disabled;
+    }
+
+    function setSubmitLabel(label) {
+      for (const btn of submitBtns) btn.textContent = label;
+    }
+
     function setStatus(msg, type = 'ok') {
-      statusEl.textContent = msg;
-      statusEl.className = 'status ' + type;
+      for (const el of [statusEl, statusBottomEl]) {
+        el.textContent = msg;
+        el.className = 'status ' + type;
+      }
     }
 
     function escapeHtml(s) {
@@ -544,13 +562,15 @@
     function toggleHabit(h) {
       if (selectedHabits[h.name] !== undefined) {
         delete selectedHabits[h.name];
+        delete habitTouched[h.name];
       } else {
         selectedHabits[h.name] = h.mode === 'num' ? h.defaultValue : 1;
+        habitTouched[h.name] = false;
       }
       renderHabitButtons();
     }
 
-    // 選択された数値系習慣の入力行（クイック加算ボタン対応）
+    // 選択された数値系習慣の入力行（クイック加算ボタン対応：初回のみ上書き、2回目以降は加算）
     function renderSelectedBox() {
       const numSelected = habitMaster.filter(
         (h) => h.mode === 'num' && selectedHabits[h.name] !== undefined
@@ -609,18 +629,22 @@
           const next = Math.max(0, roundNum(cur - h.step));
           input.value = next;
           selectedHabits[h.name] = next;
+          habitTouched[h.name] = true;
         };
         plus.onclick = () => {
           const cur = parseFloat(input.value) || 0;
           const next = roundNum(cur + h.step);
           input.value = next;
           selectedHabits[h.name] = next;
+          habitTouched[h.name] = true;
         };
         input.oninput = () => {
           selectedHabits[h.name] = input.value;
+          habitTouched[h.name] = true;
         };
         del.onclick = () => {
           delete selectedHabits[h.name];
+          delete habitTouched[h.name];
           renderHabitButtons();
         };
 
@@ -638,8 +662,14 @@
             pBtn.className = 'preset-btn';
             pBtn.textContent = p.label;
             pBtn.onclick = () => {
-              const cur = parseFloat(input.value) || 0;
-              const next = roundNum(cur + p.add);
+              let next;
+              if (!habitTouched[h.name]) {
+                next = roundNum(p.add);
+                habitTouched[h.name] = true;
+              } else {
+                const cur = parseFloat(input.value) || 0;
+                next = roundNum(cur + p.add);
+              }
               input.value = next;
               selectedHabits[h.name] = next;
             };
@@ -802,8 +832,11 @@
       refreshStatsBtn.disabled = true;
       refreshStatsBtn.textContent = '更新中...';
       try {
-        const url = `${GAS_URL}?action=stats&token=${encodeURIComponent(token)}&_=${Date.now()}`;
-        const res = await fetch(url);
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'stats', token })
+        });
         const result = await res.json();
         if (result.status === 'ok') {
           applyServerMeta(result);
@@ -925,7 +958,7 @@
     async function addFiles(fileArray) {
       if (!fileArray || fileArray.length === 0) return;
       preparingCount++;
-      submitBtn.disabled = true;
+      setSubmitDisabled(true);
       setStatus('画像を準備中...', 'info');
 
       let failedCount = 0;
@@ -948,7 +981,7 @@
         }
       } finally {
         preparingCount--;
-        if (preparingCount === 0) submitBtn.disabled = false;
+        if (preparingCount === 0) setSubmitDisabled(false);
       }
     }
 
@@ -1096,8 +1129,8 @@
         return;
       }
 
-      submitBtn.disabled = true;
-      submitBtn.textContent = navigator.onLine ? '送信中...' : '保存中...';
+      setSubmitDisabled(true);
+      setSubmitLabel(navigator.onLine ? '送信中...' : '保存中...');
       setStatus(navigator.onLine ? '送信中...' : '一時保存中...', 'info');
 
       try {
@@ -1114,6 +1147,7 @@
 
         textEl.value = '';
         selectedHabits = {};
+        habitTouched = {};
         renderHabitButtons();
         preparedFiles = [];
         renderPreviews();
@@ -1128,8 +1162,8 @@
         setStatus('保存に失敗しました: ' + formatError(err), 'err');
         await updateQueueUI();
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = '投稿する';
+        setSubmitDisabled(false);
+        setSubmitLabel('投稿する');
       }
     }
 
@@ -1200,6 +1234,7 @@
     }
 
     submitBtn.addEventListener('click', handleSubmit);
+    submitBtnBottom.addEventListener('click', handleSubmit);
     document.getElementById('retryBtn').addEventListener('click', () => syncQueue(false));
     textEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
