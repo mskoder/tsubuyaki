@@ -177,6 +177,31 @@
       cursor: pointer; padding: 0;
     }
 
+    /* ハッシュタグバー（T-25） */
+    .hashtag-box {
+      display: none;
+      margin: 12px 0 8px;
+      padding: 8px 10px;
+      background: #f8f9fa;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+    }
+    .hashtag-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px; font-size: 11px; font-weight: 700; color: #555;
+    }
+    .hashtag-chips {
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    .tag-btn {
+      padding: 4px 10px; border: 1px solid #cfd8dc; border-radius: 14px;
+      background: #fff; font-size: 12px; color: #1a73e8; cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .tag-btn.active {
+      background: #1a73e8; color: #fff; border-color: #1a73e8;
+    }
+
     /* 習慣トラッカー（折り畳み対応） */
     .habit-section { margin: 16px 0 8px; }
     .habit-group { margin-bottom: 10px; }
@@ -409,6 +434,11 @@
   </div>
   <div id="previewList" class="preview-list"></div>
 
+  <div id="hashtagBox" class="hashtag-box">
+    <div class="hashtag-header"><span># ハッシュタグ（タップで本文に挿入・解除）</span></div>
+    <div id="hashtagChips" class="hashtag-chips"></div>
+  </div>
+
   <div id="habitSection" class="habit-section"></div>
   <div id="selectedBox" class="selected-box"></div>
 
@@ -494,6 +524,8 @@
     let dbPromise = null;
 
     const textEl = document.getElementById('text');
+    const hashtagBox = document.getElementById('hashtagBox');
+    const hashtagChips = document.getElementById('hashtagChips');
     const habitSection = document.getElementById('habitSection');
     const selectedBox = document.getElementById('selectedBox');
     const filesEl = document.getElementById('files');
@@ -609,7 +641,69 @@
       }[c]));
     }
 
-    // 目標バー描画
+    function escapeRegExp(s) {
+      return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function hasHashtagInText(text, tag) {
+      const re = new RegExp('(^|[\\s　])#' + escapeRegExp(tag) + '(?=$|[\\s　])');
+      return re.test(text);
+    }
+
+    function toggleHashtag(tag) {
+      const val = textEl.value;
+      const re = new RegExp('(^|[\\s　])#' + escapeRegExp(tag) + '(?=$|[\\s　])', 'g');
+      if (hasHashtagInText(val, tag)) {
+        textEl.value = val
+          .replace(re, '$1')
+          .replace(/[ \t]{2,}/g, ' ')
+          .replace(/[ \t]+\n/g, '\n')
+          .replace(/\n[ \t]+/g, '\n')
+          .trim();
+      } else {
+        const trimmed = val.replace(/[ \t]+$/, '');
+        if (!trimmed) {
+          textEl.value = '#' + tag + ' ';
+        } else if (trimmed.endsWith('\n')) {
+          textEl.value = trimmed + '#' + tag + ' ';
+        } else {
+          textEl.value = trimmed + ' #' + tag;
+        }
+      }
+      updateHashtagStates();
+    }
+
+    function updateHashtagStates() {
+      const val = textEl.value;
+      const btns = hashtagChips.querySelectorAll('.tag-btn');
+      for (const btn of btns) {
+        const tag = btn.dataset.tag || '';
+        btn.classList.toggle('active', tag ? hasHashtagInText(val, tag) : false);
+      }
+    }
+
+    function renderHashtags(tags) {
+      const list = Array.isArray(tags) ? tags.map((t) => String(t || '').replace(/^#+/, '').trim()).filter(Boolean) : [];
+      if (list.length === 0) {
+        hashtagBox.style.display = 'none';
+        hashtagChips.innerHTML = '';
+        return;
+      }
+      hashtagBox.style.display = 'block';
+      hashtagChips.innerHTML = '';
+      for (const tag of list) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tag-btn';
+        btn.dataset.tag = tag;
+        btn.textContent = '#' + tag;
+        btn.onclick = () => toggleHashtag(tag);
+        hashtagChips.appendChild(btn);
+      }
+      updateHashtagStates();
+    }
+
+    // 目標バー・ハッシュタグ描画
     function renderSettings(settings) {
       currentSettings = settings || {};
       const goal = typeof currentSettings.goal === 'string' ? currentSettings.goal.trim() : '';
@@ -619,6 +713,7 @@
       } else {
         goalBar.style.display = 'none';
       }
+      renderHashtags(currentSettings.hashtags || []);
     }
 
     // 合言葉設定
@@ -930,17 +1025,23 @@
         const yVal = roundNum(thisYear[h.name] || 0);
         const hasGoal = h.weeklyGoal !== null && h.weeklyGoal !== undefined && h.weeklyGoal > 0;
         const goalMet = hasGoal && wVal >= h.weeklyGoal;
+        const hasMonthGoal = h.monthlyGoal !== null && h.monthlyGoal !== undefined && h.monthlyGoal > 0;
+        const monthGoalMet = hasMonthGoal && mVal >= h.monthlyGoal;
         const zeroClass = (dVal === 0 && wVal === 0 && mVal === 0 && yVal === 0) ? ' is-zero' : '';
         const weekCell = hasGoal
           ? `${wVal}<span class="goal-denom">/${roundNum(h.weeklyGoal)}</span>`
           : `${wVal}`;
         const weekClass = goalMet ? 'num goal-met' : 'num';
+        const monthCell = hasMonthGoal
+          ? `${mVal}<span class="goal-denom">/${roundNum(h.monthlyGoal)}</span>`
+          : `${mVal}`;
+        const monthClass = monthGoalMet ? 'num goal-met' : 'num';
 
         html += `<tr class="${zeroClass}">`
           + `<td>${escapeHtml(h.name)}<span class="item-unit">(${escapeHtml(h.unit)})</span></td>`
           + `<td class="num">${dVal}</td>`
           + `<td class="${weekClass}">${weekCell}</td>`
-          + `<td class="num">${mVal}</td>`
+          + `<td class="${monthClass}">${monthCell}</td>`
           + `<td class="num">${yVal}</td>`
           + `</tr>`;
       }
@@ -1326,6 +1427,7 @@
         await addToQueue(payload);
 
         textEl.value = '';
+        updateHashtagStates();
         selectedHabits = {};
         habitTouched = {};
         renderHabitButtons();
@@ -1423,6 +1525,7 @@
     submitBtn.addEventListener('click', handleSubmit);
     submitBtnBottom.addEventListener('click', handleSubmit);
     document.getElementById('retryBtn').addEventListener('click', () => syncQueue(false));
+    textEl.addEventListener('input', updateHashtagStates);
     textEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
