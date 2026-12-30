@@ -309,7 +309,7 @@
         });
         const json = await res.json();
         if (json.status === 'ok') {
-          setStatus('「スクラップ」シートに保存しました！', 'ok');
+          setStatus(json.docSynced ? '「スクラップ」シート＆年次ドキュメントに保存しました！' : '「スクラップ」シートに保存しました！（ドキュメント反映は要確認）', 'ok');
           memoEl.value = '';
           preparedFiles.length = 0;
           renderPreviews();
