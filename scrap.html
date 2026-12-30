@@ -22,7 +22,7 @@
       width: 100%; box-sizing: border-box; padding: 9px 10px;
       border: 1px solid #ccc; border-radius: 6px; font-size: 14px; font-family: inherit;
     }
-    textarea { min-height: 84px; resize: vertical; }
+    textarea { min-height: 110px; resize: vertical; }
     .btn {
       margin-top: 12px; width: 100%; padding: 11px; border: none; border-radius: 8px;
       background: #1a73e8; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
@@ -38,12 +38,16 @@
     }
     .drop-zone:hover { border-color: #1a73e8; background: #f3f8ff; }
     .preview-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .preview-item { position: relative; width: 76px; height: 76px; border-radius: 6px; overflow: hidden; border: 1px solid #ddd; }
+    .preview-item { position: relative; width: 80px; height: 80px; border-radius: 6px; overflow: hidden; border: 1px solid #ddd; background: #f1f3f4; }
     .preview-item img { width: 100%; height: 100%; object-fit: cover; }
     .preview-del {
       position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
-      border: none; border-radius: 50%; background: rgba(0,0,0,0.65); color: #fff;
+      border: none; border-radius: 50%; background: rgba(0,0,0,0.68); color: #fff;
       font-size: 12px; line-height: 1; cursor: pointer;
+    }
+    .preview-badge {
+      position: absolute; left: 2px; bottom: 2px; padding: 1px 4px;
+      border-radius: 3px; background: rgba(26,115,232,0.85); color: #fff; font-size: 10px;
     }
     .tag-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
     .tag-btn {
@@ -54,9 +58,9 @@
     .status { margin-top: 10px; font-size: 13px; font-weight: 600; min-height: 20px; }
     .status.ok { color: #137333; }
     .status.err { color: #c5221f; }
-    .row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
     .bm-box { font-size: 12px; color: #444; line-height: 1.5; }
-    code { background: #f1f3f4; padding: 2px 5px; border-radius: 4px; font-size: 11px; word-break: break-all; display: block; margin-top: 6px; }
+    code { background: #f1f3f4; padding: 6px 8px; border-radius: 4px; font-size: 11px; word-break: break-all; display: block; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -76,7 +80,7 @@
 
   <div class="card">
     <div class="row-head">
-      <span style="font-size:12px;color:#666;">別シート「スクラップ」へ保存</span>
+      <span style="font-size:12px;color:#666;">別シート「スクラップ」＆年次ドキュメントへ保存</span>
       <button type="button" class="btn btn-sub" id="openTokenBtn">合言葉設定</button>
     </div>
     <form id="scrapForm">
@@ -91,7 +95,7 @@
       <textarea id="memo" placeholder="気になった点や引用メモ（Ctrl+Vで画像貼り付け・Ctrl+Enterで保存）"></textarea>
 
       <div class="drop-zone" id="dropZone">
-        📷 写真・画像を追加（タップで選択 / Ctrl+V で貼り付け）
+        📷 写真・画像を追加（タップで選択 / Ctrl+V で貼り付け / 選択範囲の画像は自動取込）
         <input type="file" id="fileInput" accept="image/*" multiple style="display:none;" />
       </div>
       <div id="previewList" class="preview-list"></div>
@@ -102,8 +106,11 @@
   </div>
 
   <div class="card bm-box">
-    <strong>ブックマークレット（1クリック保存）</strong><br>
-    下のコードをブックマークのURLに貼り付けてください。開いているページのURL・タイトル・選択テキストを自動でこの画面へ渡します。
+    <div class="row-head">
+      <strong>ブックマークレット（長文＆画像対応・ポップアップ型）</strong>
+      <button type="button" class="btn btn-sub" id="copyBmBtn">コードをコピー</button>
+    </div>
+    下のコードをブックマークのURLに貼り付けてください。長い記事を選択してもエラーにならず、選択範囲内の画像も一緒に取り込みます（未選択時はページの代表画像を取得）。
     <code id="bmCode"></code>
   </div>
 
@@ -125,18 +132,65 @@
     const submitBtn = document.getElementById('submitBtn');
     const tokenCard = document.getElementById('tokenCard');
     const tokenInput = document.getElementById('tokenInput');
+    const scrapForm = document.getElementById('scrapForm');
 
     const preparedFiles = [];
+    const importedImageUrls = [];
+    let lastAppliedPayloadKey = '';
 
+    // 後方互換：URLパラメータでの受け渡し
     if (params.get('url')) urlEl.value = params.get('url');
     if (params.get('title')) titleEl.value = params.get('title');
     if (params.get('memo')) memoEl.value = params.get('memo');
     if (params.get('hashtags')) tagsEl.value = params.get('hashtags');
     else if (params.get('tags')) tagsEl.value = params.get('tags');
 
+    // ブックマークレット生成（postMessage方式：URI Too Long解消＋選択範囲内の画像取得）
     const scrapBase = location.origin + location.pathname;
-    const bookmarklet = "javascript:void(window.open('" + scrapBase + "?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&memo='+encodeURIComponent(window.getSelection?window.getSelection().toString():''),'tsubuyaki_scrap','width=460,height=640,noopener,noreferrer'))";
+    const bookmarklet = "javascript:(()=>{const s=window.getSelection?window.getSelection():null;const memo=s?s.toString():'';const imgs=[];const add=(u)=>{if(!u||u.startsWith('data:'))return;try{const a=new URL(u,location.href).href;if(/^https?:\/\//i.test(a)&&!imgs.includes(a)&&imgs.length<10)imgs.push(a);}catch(e){}};if(s&&s.rangeCount>0&&!s.isCollapsed){for(let i=0;i<s.rangeCount;i++){const d=document.createElement('div');d.appendChild(s.getRangeAt(i).cloneContents());d.querySelectorAll('img').forEach(im=>add(im.currentSrc||im.getAttribute('src')||im.getAttribute('data-src')||im.getAttribute('data-original')));}}if(imgs.length===0&&!memo.trim()){const og=document.querySelector('meta[property="og:image"],meta[name="twitter:image"]');if(og)add(og.getAttribute('content'));}const data={type:'TSUBUYAKI_SCRAP_DATA',url:location.href,title:document.title,memo,imageUrls:imgs};const w=window.open('" + scrapBase + "','tsubuyaki_scrap','width=480,height=720');if(!w)return;const send=()=>{try{w.postMessage(data,'*');}catch(e){}};const onMsg=(e)=>{if(e.source===w&&e.data&&e.data.type==='TSUBUYAKI_SCRAP_READY'){send();window.removeEventListener('message',onMsg);}};window.addEventListener('message',onMsg);setTimeout(send,500);setTimeout(send,1500);setTimeout(()=>window.removeEventListener('message',onMsg),10000);})();";
     document.getElementById('bmCode').textContent = bookmarklet;
+
+    document.getElementById('copyBmBtn').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(bookmarklet);
+        setStatus('ブックマークレットをコピーしました', 'ok');
+      } catch (e) {
+        setStatus('手動で選択してコピーしてください', 'err');
+      }
+    };
+
+    // postMessage 受信（長文＋選択範囲内の画像URL）
+    window.addEventListener('message', (e) => {
+      const d = e.data;
+      if (!d || d.type !== 'TSUBUYAKI_SCRAP_DATA') return;
+      const imgs = Array.isArray(d.imageUrls)
+        ? d.imageUrls.map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u)).slice(0, 10)
+        : [];
+      const key = `${d.url || ''}\n${d.title || ''}\n${(d.memo || '').length}\n${imgs.join('|')}`;
+      if (key === lastAppliedPayloadKey) return;
+      lastAppliedPayloadKey = key;
+
+      if (typeof d.url === 'string') urlEl.value = d.url;
+      if (typeof d.title === 'string') titleEl.value = d.title;
+      if (typeof d.memo === 'string') memoEl.value = d.memo;
+
+      importedImageUrls.length = 0;
+      for (const u of imgs) importedImageUrls.push(u);
+      renderPreviews();
+
+      if (imgs.length > 0) {
+        setStatus(`記事と画像 ${imgs.length} 枚を取り込みました（不要な画像は × で除外できます）`, 'ok');
+      } else {
+        setStatus('記事を取り込みました', 'ok');
+      }
+    });
+
+    // 準備完了を親ウィンドウへ通知
+    if (window.opener) {
+      try {
+        window.opener.postMessage({ type: 'TSUBUYAKI_SCRAP_READY' }, '*');
+      } catch (e) {}
+    }
 
     function escapeRegExp(s) {
       return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -230,6 +284,33 @@
 
     function renderPreviews() {
       previewList.innerHTML = '';
+
+      // 記事内から取り込んだ画像URL
+      importedImageUrls.forEach((imgUrl, idx) => {
+        const item = document.createElement('div');
+        item.className = 'preview-item';
+        const img = document.createElement('img');
+        img.referrerPolicy = 'no-referrer';
+        img.src = imgUrl;
+        img.alt = '記事画像';
+        const badge = document.createElement('span');
+        badge.className = 'preview-badge';
+        badge.textContent = '記事';
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'preview-del';
+        del.textContent = '×';
+        del.onclick = () => {
+          importedImageUrls.splice(idx, 1);
+          renderPreviews();
+        };
+        item.appendChild(img);
+        item.appendChild(badge);
+        item.appendChild(del);
+        previewList.appendChild(item);
+      });
+
+      // 手動追加（選択・Ctrl+V）したローカル画像
       preparedFiles.forEach((f, idx) => {
         const item = document.createElement('div');
         item.className = 'preview-item';
@@ -277,7 +358,6 @@
       if (imgs.length > 0) addFiles(imgs);
     });
 
-    const scrapForm = document.getElementById('scrapForm');
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         if (submitBtn.disabled) return;
@@ -306,9 +386,10 @@
         title: titleEl.value.trim(),
         memo: memoEl.value.trim(),
         hashtags: tagsEl.value.trim(),
-        files: preparedFiles.map(({ name, mimeType, data }) => ({ name, mimeType, data }))
+        files: preparedFiles.map(({ name, mimeType, data }) => ({ name, mimeType, data })),
+        imageUrls: importedImageUrls.slice()
       };
-      if (!payload.url && !payload.title && !payload.memo && payload.files.length === 0) {
+      if (!payload.url && !payload.title && !payload.memo && payload.files.length === 0 && payload.imageUrls.length === 0) {
         setStatus('URL・タイトル・メモ・画像のいずれかを入力してください', 'err');
         return;
       }
@@ -322,9 +403,16 @@
         });
         const json = await res.json();
         if (json.status === 'ok') {
-          setStatus(json.docSynced ? '「スクラップ」シート＆年次ドキュメントに保存しました！' : '「スクラップ」シートに保存しました！（ドキュメント反映は要確認）', 'ok');
+          const failNote = json.failedImageCount > 0 ? `（一部画像 ${json.failedImageCount} 件はURLで記録）` : '';
+          setStatus(
+            json.docSynced
+              ? `「スクラップ」シート＆年次ドキュメントに保存しました！${failNote}`
+              : `「スクラップ」シートに保存しました！（ドキュメント反映は要確認）${failNote}`,
+            'ok'
+          );
           memoEl.value = '';
           preparedFiles.length = 0;
+          importedImageUrls.length = 0;
           renderPreviews();
         } else {
           setStatus(json.message || '保存に失敗しました', 'err');
