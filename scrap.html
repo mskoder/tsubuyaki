@@ -88,7 +88,7 @@
       <input type="text" id="hashtags" placeholder="#スクラップ #AI" />
       <div id="tagChips" class="tag-chips"></div>
       <label for="memo">メモ</label>
-      <textarea id="memo" placeholder="気になった点や引用メモ（Ctrl+Vで画像貼り付け可）"></textarea>
+      <textarea id="memo" placeholder="気になった点や引用メモ（Ctrl+Vで画像貼り付け・Ctrl+Enterで保存）"></textarea>
 
       <div class="drop-zone" id="dropZone">
         📷 写真・画像を追加（タップで選択 / Ctrl+V で貼り付け）
@@ -96,7 +96,7 @@
       </div>
       <div id="previewList" class="preview-list"></div>
 
-      <button type="submit" class="btn" id="submitBtn">スクラップ保存</button>
+      <button type="submit" class="btn" id="submitBtn">スクラップ保存（Ctrl+Enter）</button>
       <div class="status" id="status"></div>
     </form>
   </div>
@@ -277,7 +277,20 @@
       if (imgs.length > 0) addFiles(imgs);
     });
 
-    document.getElementById('scrapForm').addEventListener('submit', async (e) => {
+    const scrapForm = document.getElementById('scrapForm');
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        if (submitBtn.disabled) return;
+        e.preventDefault();
+        if (typeof scrapForm.requestSubmit === 'function') {
+          scrapForm.requestSubmit();
+        } else {
+          scrapForm.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+      }
+    });
+
+    scrapForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const token = localStorage.getItem(TOKEN_KEY) || '';
       if (!token) {
