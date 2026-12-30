@@ -135,7 +135,7 @@
     else if (params.get('tags')) tagsEl.value = params.get('tags');
 
     const scrapBase = location.origin + location.pathname;
-    const bookmarklet = "javascript:void(location.href='" + scrapBase + "?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&memo='+encodeURIComponent(window.getSelection?window.getSelection().toString():''))";
+    const bookmarklet = "javascript:void(window.open('" + scrapBase + "?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&memo='+encodeURIComponent(window.getSelection?window.getSelection().toString():''),'tsubuyaki_scrap','width=460,height=640,noopener,noreferrer'))";
     document.getElementById('bmCode').textContent = bookmarklet;
 
     function escapeRegExp(s) {
