@@ -31,6 +31,26 @@
     .btn-sub {
       width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; background: #e8f0fe; color: #1a73e8;
     }
+    .drop-zone {
+      margin-top: 10px; border: 1.5px dashed #b0bec5; border-radius: 8px;
+      padding: 10px; background: #fafafa; text-align: center; font-size: 12px; color: #555;
+      cursor: pointer;
+    }
+    .drop-zone:hover { border-color: #1a73e8; background: #f3f8ff; }
+    .preview-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .preview-item { position: relative; width: 76px; height: 76px; border-radius: 6px; overflow: hidden; border: 1px solid #ddd; }
+    .preview-item img { width: 100%; height: 100%; object-fit: cover; }
+    .preview-del {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      border: none; border-radius: 50%; background: rgba(0,0,0,0.65); color: #fff;
+      font-size: 12px; line-height: 1; cursor: pointer;
+    }
+    .tag-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .tag-btn {
+      padding: 3px 9px; border: 1px solid #cfd8dc; border-radius: 14px;
+      background: #fff; font-size: 12px; color: #1a73e8; cursor: pointer;
+    }
+    .tag-btn.active { background: #1a73e8; color: #fff; border-color: #1a73e8; }
     .status { margin-top: 10px; font-size: 13px; font-weight: 600; min-height: 20px; }
     .status.ok { color: #137333; }
     .status.err { color: #c5221f; }
@@ -64,10 +84,18 @@
       <input type="text" id="url" placeholder="https://..." />
       <label for="title">タイトル</label>
       <input type="text" id="title" placeholder="記事タイトル" />
-      <label for="tags">タグ（カンマ区切り可）</label>
-      <input type="text" id="tags" placeholder="#スクラップ, #AI" />
+      <label for="hashtags">ハッシュタグ（スペース／カンマ区切り）</label>
+      <input type="text" id="hashtags" placeholder="#スクラップ #AI" />
+      <div id="tagChips" class="tag-chips"></div>
       <label for="memo">メモ</label>
-      <textarea id="memo" placeholder="気になった点や引用メモ"></textarea>
+      <textarea id="memo" placeholder="気になった点や引用メモ（Ctrl+Vで画像貼り付け可）"></textarea>
+
+      <div class="drop-zone" id="dropZone">
+        📷 写真・画像を追加（タップで選択 / Ctrl+V で貼り付け）
+        <input type="file" id="fileInput" accept="image/*" multiple style="display:none;" />
+      </div>
+      <div id="previewList" class="preview-list"></div>
+
       <button type="submit" class="btn" id="submitBtn">スクラップ保存</button>
       <div class="status" id="status"></div>
     </form>
@@ -82,25 +110,67 @@
   <script>
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbwBrV51viLuNYg1EEWLbIF6undhxi-x8qA08XLbCqAfoBGm9iQT_WwkoxcosxpAB-Lt/exec';
     const TOKEN_KEY = 'tsubuyaki_secret_token';
+    const DEFAULT_TAGS = ['スクラップ', 'AI', 'つぶやきシステム', '読書', '振り返り'];
 
     const params = new URLSearchParams(location.search);
     const urlEl = document.getElementById('url');
     const titleEl = document.getElementById('title');
     const memoEl = document.getElementById('memo');
-    const tagsEl = document.getElementById('tags');
+    const tagsEl = document.getElementById('hashtags');
+    const tagChipsEl = document.getElementById('tagChips');
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const previewList = document.getElementById('previewList');
     const statusEl = document.getElementById('status');
     const submitBtn = document.getElementById('submitBtn');
     const tokenCard = document.getElementById('tokenCard');
     const tokenInput = document.getElementById('tokenInput');
 
+    const preparedFiles = [];
+
     if (params.get('url')) urlEl.value = params.get('url');
     if (params.get('title')) titleEl.value = params.get('title');
     if (params.get('memo')) memoEl.value = params.get('memo');
-    if (params.get('tags')) tagsEl.value = params.get('tags');
+    if (params.get('hashtags')) tagsEl.value = params.get('hashtags');
+    else if (params.get('tags')) tagsEl.value = params.get('tags');
 
     const scrapBase = location.origin + location.pathname;
     const bookmarklet = "javascript:void(location.href='" + scrapBase + "?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&memo='+encodeURIComponent(window.getSelection?window.getSelection().toString():''))";
     document.getElementById('bmCode').textContent = bookmarklet;
+
+    function escapeRegExp(s) {
+      return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    function hasTag(text, tag) {
+      return new RegExp('(^|[\s,、　])#' + escapeRegExp(tag) + '(?=$|[\s,、　])').test(text);
+    }
+    function toggleTag(tag) {
+      const val = tagsEl.value;
+      const re = new RegExp('(^|[\s,、　])#' + escapeRegExp(tag) + '(?=$|[\s,、　])', 'g');
+      if (hasTag(val, tag)) {
+        tagsEl.value = val.replace(re, '$1').replace(/\s{2,}/g, ' ').trim();
+      } else {
+        tagsEl.value = (val.trim() ? val.trim() + ' ' : '') + '#' + tag;
+      }
+      renderTagStates();
+    }
+    function renderTagStates() {
+      const val = tagsEl.value;
+      for (const btn of tagChipsEl.querySelectorAll('.tag-btn')) {
+        btn.classList.toggle('active', hasTag(val, btn.dataset.tag || ''));
+      }
+    }
+    for (const tag of DEFAULT_TAGS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tag-btn';
+      btn.dataset.tag = tag;
+      btn.textContent = '#' + tag;
+      btn.onclick = () => toggleTag(tag);
+      tagChipsEl.appendChild(btn);
+    }
+    tagsEl.addEventListener('input', renderTagStates);
+    renderTagStates();
 
     function setStatus(msg, cls = '') {
       statusEl.textContent = msg;
@@ -125,6 +195,88 @@
       setStatus('合言葉を保存しました', 'ok');
     };
 
+    async function compressImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            const base64 = dataUrl.split(',')[1] || '';
+            resolve({
+              name: (file.name || 'scrap').replace(/\.[^.]+$/, '') + '.jpg',
+              mimeType: 'image/jpeg',
+              data: base64,
+              previewUrl: dataUrl
+            });
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderPreviews() {
+      previewList.innerHTML = '';
+      preparedFiles.forEach((f, idx) => {
+        const item = document.createElement('div');
+        item.className = 'preview-item';
+        const img = document.createElement('img');
+        img.src = f.previewUrl;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'preview-del';
+        del.textContent = '×';
+        del.onclick = () => {
+          preparedFiles.splice(idx, 1);
+          renderPreviews();
+        };
+        item.appendChild(img);
+        item.appendChild(del);
+        previewList.appendChild(item);
+      });
+    }
+
+    async function addFiles(fileList) {
+      for (const file of Array.from(fileList || [])) {
+        if (!file.type || !file.type.startsWith('image/')) continue;
+        try {
+          const item = await compressImage(file);
+          preparedFiles.push(item);
+          renderPreviews();
+        } catch (err) {
+          setStatus('画像処理に失敗しました', 'err');
+        }
+      }
+    }
+
+    dropZone.onclick = () => fileInput.click();
+    fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ''; };
+
+    document.addEventListener('paste', (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      const imgs = [];
+      for (const it of items) {
+        if (it.kind === 'file' && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) imgs.push(f);
+        }
+      }
+      if (imgs.length > 0) addFiles(imgs);
+    });
+
     document.getElementById('scrapForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const token = localStorage.getItem(TOKEN_KEY) || '';
@@ -140,10 +292,11 @@
         url: urlEl.value.trim(),
         title: titleEl.value.trim(),
         memo: memoEl.value.trim(),
-        tags: tagsEl.value.trim()
+        hashtags: tagsEl.value.trim(),
+        files: preparedFiles.map(({ name, mimeType, data }) => ({ name, mimeType, data }))
       };
-      if (!payload.url && !payload.title && !payload.memo) {
-        setStatus('URL・タイトル・メモのいずれかを入力してください', 'err');
+      if (!payload.url && !payload.title && !payload.memo && payload.files.length === 0) {
+        setStatus('URL・タイトル・メモ・画像のいずれかを入力してください', 'err');
         return;
       }
       submitBtn.disabled = true;
@@ -158,6 +311,8 @@
         if (json.status === 'ok') {
           setStatus('「スクラップ」シートに保存しました！', 'ok');
           memoEl.value = '';
+          preparedFiles.length = 0;
+          renderPreviews();
         } else {
           setStatus(json.message || '保存に失敗しました', 'err');
         }
