@@ -1,5 +1,5 @@
-const CACHE_NAME = 'tsubuyaki-v9';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
+const CACHE_NAME = 'tsubuyaki-v10';
+const ASSETS = ['./', './index.html', './scrap.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
