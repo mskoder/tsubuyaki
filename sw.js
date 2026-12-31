@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsubuyaki-v17';
+const CACHE_NAME = 'tsubuyaki-v18';
 const ASSETS = ['./', './index.html', './scrap.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {

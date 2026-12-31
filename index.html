@@ -128,7 +128,9 @@
     .submit-btn-bottom { margin-top: 12px; }
     .status {
       text-align: center; margin-top: 8px; font-size: 14px; font-weight: 600; min-height: 20px;
+      transition: opacity 0.4s ease;
     }
+    .status.fade-out { opacity: 0; }
     .status.info { color: #1a73e8; }
     .status.ok { color: #137333; }
     .status.warn { color: #b06000; }
@@ -629,10 +631,30 @@
       for (const btn of submitBtns) btn.textContent = label;
     }
 
+    let statusFadeTimer = null;
+    let statusClearTimer = null;
+    const COMMON_HASHTAGS_CACHE_KEY = 'tsubuyaki_common_hashtags_v1';
+
     function setStatus(msg, type = 'ok') {
+      if (statusFadeTimer) { clearTimeout(statusFadeTimer); statusFadeTimer = null; }
+      if (statusClearTimer) { clearTimeout(statusClearTimer); statusClearTimer = null; }
       for (const el of [statusEl, statusBottomEl]) {
+        el.classList.remove('fade-out');
         el.textContent = msg;
         el.className = 'status ' + type;
+      }
+      if (msg && type === 'ok') {
+        statusFadeTimer = setTimeout(() => {
+          for (const el of [statusEl, statusBottomEl]) {
+            el.classList.add('fade-out');
+          }
+          statusClearTimer = setTimeout(() => {
+            for (const el of [statusEl, statusBottomEl]) {
+              el.textContent = '';
+              el.className = 'status';
+            }
+          }, 420);
+        }, 2500);
       }
     }
 
@@ -714,7 +736,16 @@
       } else {
         goalBar.style.display = 'none';
       }
-      renderHashtags(currentSettings.hashtags || []);
+      let tags = Array.isArray(currentSettings.hashtags) ? currentSettings.hashtags : [];
+      if (tags.length > 0) {
+        try { localStorage.setItem(COMMON_HASHTAGS_CACHE_KEY, JSON.stringify(tags)); } catch (e) {}
+      } else {
+        try {
+          const cachedTags = JSON.parse(localStorage.getItem(COMMON_HASHTAGS_CACHE_KEY) || '[]');
+          if (Array.isArray(cachedTags) && cachedTags.length > 0) tags = cachedTags;
+        } catch (e) {}
+      }
+      renderHashtags(tags);
     }
 
     // 合言葉設定

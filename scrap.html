@@ -55,7 +55,8 @@
       background: #fff; font-size: 12px; color: #1a73e8; cursor: pointer;
     }
     .tag-btn.active { background: #1a73e8; color: #fff; border-color: #1a73e8; }
-    .status { margin-top: 10px; font-size: 13px; font-weight: 600; min-height: 20px; }
+    .status { margin-top: 10px; font-size: 13px; font-weight: 600; min-height: 20px; transition: opacity 0.4s ease; }
+    .status.fade-out { opacity: 0; }
     .status.ok { color: #137333; }
     .status.err { color: #c5221f; }
     .row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
@@ -117,6 +118,7 @@
   <script>
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbwBrV51viLuNYg1EEWLbIF6undhxi-x8qA08XLbCqAfoBGm9iQT_WwkoxcosxpAB-Lt/exec';
     const TOKEN_KEY = 'tsubuyaki_secret_token';
+    const COMMON_HASHTAGS_CACHE_KEY = 'tsubuyaki_common_hashtags_v1';
     const DEFAULT_TAGS = ['スクラップ', 'AI', 'つぶやきシステム', '読書', '振り返り'];
 
     const params = new URLSearchParams(location.search);
@@ -214,21 +216,78 @@
         btn.classList.toggle('active', hasTag(val, btn.dataset.tag || ''));
       }
     }
-    for (const tag of DEFAULT_TAGS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'tag-btn';
-      btn.dataset.tag = tag;
-      btn.textContent = '#' + tag;
-      btn.onclick = () => toggleTag(tag);
-      tagChipsEl.appendChild(btn);
+    function renderHashtagChips(tags) {
+      const list = Array.isArray(tags)
+        ? tags.map((t) => String(t || '').replace(/^#+/, '').trim()).filter(Boolean)
+        : [];
+      const finalTags = list.length > 0 ? list : DEFAULT_TAGS;
+      tagChipsEl.innerHTML = '';
+      for (const tag of finalTags) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tag-btn';
+        btn.dataset.tag = tag;
+        btn.textContent = '#' + tag;
+        btn.onclick = () => toggleTag(tag);
+        tagChipsEl.appendChild(btn);
+      }
+      renderTagStates();
     }
-    tagsEl.addEventListener('input', renderTagStates);
-    renderTagStates();
 
-    function setStatus(msg, cls = '') {
+    function loadCachedHashtags() {
+      try {
+        const raw = localStorage.getItem(COMMON_HASHTAGS_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return DEFAULT_TAGS;
+    }
+
+    function saveCachedHashtags(tags) {
+      if (!Array.isArray(tags) || tags.length === 0) return;
+      try { localStorage.setItem(COMMON_HASHTAGS_CACHE_KEY, JSON.stringify(tags)); } catch (e) {}
+    }
+
+    async function fetchCommonHashtags() {
+      const token = localStorage.getItem(TOKEN_KEY) || '';
+      if (!token || !navigator.onLine) return;
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'hashtags', token })
+        });
+        const json = await res.json();
+        if (json.status === 'ok' && Array.isArray(json.hashtags) && json.hashtags.length > 0) {
+          saveCachedHashtags(json.hashtags);
+          renderHashtagChips(json.hashtags);
+        }
+      } catch (e) {}
+    }
+
+    renderHashtagChips(loadCachedHashtags());
+    tagsEl.addEventListener('input', renderTagStates);
+    fetchCommonHashtags();
+
+    let statusFadeTimer = null;
+    let statusClearTimer = null;
+    function setStatus(msg, cls = '', autoClear = true) {
+      if (statusFadeTimer) { clearTimeout(statusFadeTimer); statusFadeTimer = null; }
+      if (statusClearTimer) { clearTimeout(statusClearTimer); statusClearTimer = null; }
+      statusEl.classList.remove('fade-out');
       statusEl.textContent = msg;
       statusEl.className = 'status ' + cls;
+      if (msg && cls === 'ok' && autoClear) {
+        statusFadeTimer = setTimeout(() => {
+          statusEl.classList.add('fade-out');
+          statusClearTimer = setTimeout(() => {
+            statusEl.textContent = '';
+            statusEl.className = 'status';
+          }, 420);
+        }, 2500);
+      }
     }
 
     const savedToken = localStorage.getItem(TOKEN_KEY) || '';
@@ -247,6 +306,7 @@
       localStorage.setItem(TOKEN_KEY, v);
       tokenCard.style.display = 'none';
       setStatus('合言葉を保存しました', 'ok');
+      fetchCommonHashtags();
     };
 
     async function compressImage(file) {
@@ -403,17 +463,23 @@
         });
         const json = await res.json();
         if (json.status === 'ok') {
+          if (Array.isArray(json.hashtags) && json.hashtags.length > 0) {
+            saveCachedHashtags(json.hashtags);
+            renderHashtagChips(json.hashtags);
+          }
           const failNote = json.failedImageCount > 0 ? `（一部画像 ${json.failedImageCount} 件はURLで記録）` : '';
-          setStatus(
-            json.docSynced
-              ? `「スクラップ」シート＆年次ドキュメントに保存しました！${failNote}`
-              : `「スクラップ」シートに保存しました！（ドキュメント反映は要確認）${failNote}`,
-            'ok'
-          );
+          const isPopup = Boolean(window.opener);
+          const baseMsg = json.docSynced
+            ? `「スクラップ」シート＆年次ドキュメントに保存しました！${failNote}`
+            : `「スクラップ」シートに保存しました！（ドキュメント反映は要確認）${failNote}`;
+          setStatus(isPopup ? `${baseMsg}（自動で閉じます）` : baseMsg, 'ok', !isPopup);
           memoEl.value = '';
           preparedFiles.length = 0;
           importedImageUrls.length = 0;
           renderPreviews();
+          if (isPopup) {
+            setTimeout(() => { window.close(); }, 900);
+          }
         } else {
           setStatus(json.message || '保存に失敗しました', 'err');
         }
